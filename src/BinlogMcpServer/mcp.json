@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "binlog": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/BinlogMcpServer/BinlogMcpServer.csproj"]
+    }
+  }
+}

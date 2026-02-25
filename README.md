@@ -107,6 +107,10 @@ Open an issue if you're running into something weird and I can take a look into 
 %localappdata%\Microsoft\MSBuildStructuredLog\LoggerExceptions.txt
 ```
 
+## MCP Server for AI Agents
+
+The [BinlogMcpServer](src/BinlogMcpServer) is an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server that allows AI assistants to open, search, and analyze `.binlog` files. See the [BinlogMcpServer README](src/BinlogMcpServer/README.md) for build instructions, installation, and the full list of tools.
+
 ## MSBuild Resources
  * [https://msbuildlog.com](https://msbuildlog.com)
  * [https://github.com/dotnet/msbuild/blob/main/documentation/wiki/MSBuild-Resources.md](https://github.com/dotnet/msbuild/blob/main/documentation/wiki/MSBuild-Resources.md)
