@@ -13,6 +13,30 @@
     <RootNamespace>BinlogMcpServer</RootNamespace>
   </PropertyGroup>
 
+  <!-- NuGet tool packaging -->
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>binlog-mcp-server</ToolCommandName>
+    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <PackageId>senstar.binlog.mcp</PackageId>
+    <PackageType>McpServer</PackageType>
+    <Version>$(BinlogToolVersion)</Version>
+    <Authors>Senstar</Authors>
+    <Company>Senstar</Company>
+    <Description>An MCP (Model Context Protocol) server for analyzing MSBuild binary logs (.binlog). Exposes 38+ tools for AI agents to open, search, and analyze builds — including performance profiling, evaluation analysis, Roslyn analyzer timing, and more.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/senstar-oss/MSBuildStructuredLog</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/senstar-oss/MSBuildStructuredLog</RepositoryUrl>
+    <PackageTags>MSBuild;binlog;mcp;mcp-server;structured-log;build-analysis;ai;llm</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <Content Include=".mcp\server.json" Pack="true" PackagePath="/.mcp/server.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />

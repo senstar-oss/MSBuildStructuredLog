@@ -1,0 +1,80 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  BUILD_CONFIGURATION: Release
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src/BinlogMcpServer
+
+    steps:
+      - name: Debug environment
+        working-directory: .
+        run: |
+          gci env: | Format-Table -Wrap -AutoSize
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get version from tag
+        id: tag_version
+        shell: bash
+        working-directory: .
+        run: |
+          TAG_VERSION="${GITHUB_REF#refs/tags/v}"
+          echo "version=${TAG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Version from tag: ${TAG_VERSION}"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore BinlogMcpServer.csproj
+
+      - name: Build
+        run: >
+          dotnet build BinlogMcpServer.csproj
+          --configuration ${{ env.BUILD_CONFIGURATION }}
+          --no-restore
+          -p:Version=${{ steps.tag_version.outputs.version }}
+
+      - name: Pack NuGet
+        run: >
+          dotnet pack BinlogMcpServer.csproj
+          --configuration ${{ env.BUILD_CONFIGURATION }}
+          --no-build
+          -p:Version=${{ steps.tag_version.outputs.version }}
+          --output ${{ github.workspace }}/artifacts
+
+      - name: Upload NuGet artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget-package
+          path: ${{ github.workspace }}/artifacts/*.nupkg
+
+      - name: Create GitHub Release
+        uses: senstar-oss/action-gh-release@v2
+        with:
+          files: ${{ github.workspace }}/artifacts/*.nupkg
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          name: BinlogMcpServer v${{ steps.tag_version.outputs.version }}

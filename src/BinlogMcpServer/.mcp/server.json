@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "description": "An MCP Server for analyzing and investigating MSBuild binary logs (.binlog). Provides 38+ tools for build analysis, performance profiling, evaluation inspection, and Roslyn analyzer timing.",
+  "name": "io.github.senstar-oss/senstar.binlog.mcp",
+  "title": "Senstar Binlog MCP Server",
+  "packages": [
+    {
+      "registryType": "nuget",
+      "identifier": "senstar.binlog.mcp",
+      "version": "1.0.30",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/senstar-oss/MSBuildStructuredLog",
+    "source": "github"
+  },
+  "version": "1.0.30",
+  "version_detail": {
+    "version": "1.0.30"
+  },
+  "websiteUrl": "https://github.com/senstar-oss/MSBuildStructuredLog"
+}
