@@ -10,12 +10,13 @@ namespace BinlogMcpServer.Tools;
 [McpServerToolType]
 public static class TargetsTool
 {
-    [McpServerTool, Description("Lists all targets for a specific project (identified by tree index). Returns target name, success, skipped status, duration, parent target, and tree index. Results are paginated — use skip/maxResults to page through large target lists.")]
+    [McpServerTool, Description("Lists all targets for a specific project (identified by tree index). Returns target name, success, skipped status, duration, parent target, and tree index. Results are paginated — use skip/maxResults to page through large target lists. By default, skipped targets are hidden.")]
     public static string binlog_get_targets(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
         [Description("The tree index of the project node (from binlog_get_projects)")] int projectIndex,
         [Description("Optional target name filter (case-insensitive substring match)")] string? nameFilter = null,
+        [Description("When true (default), hides skipped targets to show only targets that actually executed. Set to false to see all targets including skipped ones.")] bool hideSkipped = true,
         [Description("Maximum number of results to return (default: 200)")] int maxResults = 200,
         [Description("Number of results to skip for pagination (default: 0)")] int skip = 0)
     {
@@ -28,6 +29,11 @@ public static class TargetsTool
         }
 
         IEnumerable<Target> targets = project.Children.OfType<Target>();
+
+        if (hideSkipped)
+        {
+            targets = targets.Where(t => !t.Skipped);
+        }
 
         if (!string.IsNullOrEmpty(nameFilter))
         {

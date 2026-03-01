@@ -14,7 +14,7 @@ public static class ProjectsTool
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
         [Description("Optional project name/path filter (case-insensitive substring match)")] string? nameFilter = null,
-        [Description("When true, returns only one entry per unique project file path (the longest-running invocation). Useful for understanding solution structure without seeing repeated MSBuild invocations of the same project.")] bool uniqueOnly = false,
+        [Description("When true (default), returns only one entry per unique project file path (the longest-running invocation). Set to false to see all MSBuild invocations including duplicates.")] bool uniqueOnly = true,
         [Description("Maximum number of results to return (default: 200)")] int maxResults = 200,
         [Description("Number of results to skip for pagination (default: 0)")] int skip = 0)
     {

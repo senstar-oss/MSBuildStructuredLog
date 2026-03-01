@@ -7,7 +7,7 @@
     {
       "registryType": "nuget",
       "identifier": "senstar.binlog.mcp",
-      "version": "1.0.32",
+      "version": "1.0.33",
       "transport": {
         "type": "stdio"
       }
@@ -17,9 +17,9 @@
     "url": "https://github.com/senstar-oss/MSBuildStructuredLog",
     "source": "github"
   },
-  "version": "1.0.32",
+  "version": "1.0.33",
   "version_detail": {
-    "version": "1.0.32"
+    "version": "1.0.33"
   },
   "websiteUrl": "https://github.com/senstar-oss/MSBuildStructuredLog"
 }

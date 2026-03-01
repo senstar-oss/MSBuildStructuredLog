@@ -35,7 +35,7 @@ Add to your `.vscode/mcp.json` (or user settings):
     "binlog": {
       "type": "nupkg",
       "package": "senstar.binlog.mcp",
-      "version": "1.0.32"
+      "version": "1.0.33"
     }
   }
 }
