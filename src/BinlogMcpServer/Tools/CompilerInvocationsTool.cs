@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -16,13 +17,12 @@ public static class CompilerInvocationsTool
         var build = sessions.OpenBuild(path);
         var invocations = CompilerInvocationsReader.ReadInvocations(build);
 
-        var result = invocations.Select(i => new
-        {
-            language = i.Language,
-            projectFilePath = i.ProjectFilePath,
-            commandLineArguments = i.CommandLineArguments,
-        }).ToArray();
+        var result = invocations.Select(i => new CompilerInvocationInfo(
+            Language: i.Language,
+            ProjectFilePath: i.ProjectFilePath,
+            CommandLineArguments: i.CommandLineArguments
+        )).ToArray();
 
-        return JsonHelper.Serialize(new { count = result.Length, invocations = result });
+        return JsonHelper.Serialize(new CompilerInvocationsResult(Count: result.Length, Invocations: result));
     }
 }

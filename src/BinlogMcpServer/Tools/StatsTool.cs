@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
+using BinlogStatsModel = BinlogMcpServer.Models.BinlogStats;
 
 namespace BinlogMcpServer.Tools;
 
@@ -15,25 +17,24 @@ public static class StatsTool
         var fullPath = Path.GetFullPath(path);
         if (!File.Exists(fullPath))
         {
-            return JsonHelper.Serialize(new { error = $"File not found: {fullPath}" });
+            return JsonHelper.Serialize(new ErrorResult($"File not found: {fullPath}"));
         }
 
-        var stats = BinlogStats.Calculate(fullPath);
+        var stats = Microsoft.Build.Logging.StructuredLogger.BinlogStats.Calculate(fullPath);
 
-        return JsonHelper.Serialize(new
-        {
-            fileSize = stats.FileSize,
-            fileSizeKB = stats.FileSize / 1024,
-            uncompressedStreamSize = stats.UncompressedStreamSize,
-            recordCount = stats.RecordCount,
-            stringCount = stats.StringCount,
-            stringTotalSize = stats.StringTotalSize,
-            stringLargest = stats.StringLargest,
-            blobCount = stats.BlobCount,
-            blobTotalSize = stats.BlobTotalSize,
-            blobLargest = stats.BlobLargest,
-            nameValueListCount = stats.NameValueListCount,
-            nameValueListTotalSize = stats.NameValueListTotalSize,
-        });
+        return JsonHelper.Serialize(new BinlogStatsModel(
+            FileSize: stats.FileSize,
+            FileSizeKB: stats.FileSize / 1024,
+            UncompressedStreamSize: stats.UncompressedStreamSize,
+            RecordCount: stats.RecordCount,
+            StringCount: stats.StringCount,
+            StringTotalSize: stats.StringTotalSize,
+            StringLargest: stats.StringLargest,
+            BlobCount: stats.BlobCount,
+            BlobTotalSize: stats.BlobTotalSize,
+            BlobLargest: stats.BlobLargest,
+            NameValueListCount: stats.NameValueListCount,
+            NameValueListTotalSize: stats.NameValueListTotalSize
+        ));
     }
 }

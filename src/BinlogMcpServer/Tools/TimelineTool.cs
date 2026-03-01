@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -16,7 +17,7 @@ public static class TimelineTool
         var build = sessions.OpenBuild(path);
 
         // Build timeline lanes grouped by NodeId
-        var lanes = new Dictionary<int, List<object>>();
+        var lanes = new Dictionary<int, List<TimelineBlock>>();
 
         build.VisitAllChildren<TimedNode>(node =>
         {
@@ -39,41 +40,38 @@ public static class TimelineTool
             var nodeId = node.NodeId;
             if (!lanes.TryGetValue(nodeId, out var blocks))
             {
-                blocks = new List<object>();
+                blocks = new List<TimelineBlock>();
                 lanes[nodeId] = blocks;
             }
 
             if (blocks.Count < 200) // limit per lane
             {
-                blocks.Add(new
-                {
-                    type = node.TypeName,
-                    text = Truncate(node.Name, 150),
-                    startTime = node.StartTime.ToString("O"),
-                    endTime = node.EndTime.ToString("O"),
-                    durationMs = node.Duration.TotalMilliseconds,
-                    index = node.Index,
-                    hasError = node is Microsoft.Build.Logging.StructuredLogger.Task t && t.FindFirstDescendant<Error>() != null,
-                });
+                blocks.Add(new TimelineBlock(
+                    Type: node.TypeName,
+                    Text: Truncate(node.Name, 150),
+                    StartTime: node.StartTime.ToString("O"),
+                    EndTime: node.EndTime.ToString("O"),
+                    DurationMs: node.Duration.TotalMilliseconds,
+                    Index: node.Index,
+                    HasError: node is Microsoft.Build.Logging.StructuredLogger.Task t && t.FindFirstDescendant<Error>() != null
+                ));
             }
         });
 
         var result = lanes
             .OrderBy(l => l.Key)
-            .Select(l => new
-            {
-                nodeId = l.Key,
-                blockCount = l.Value.Count,
-                blocks = l.Value,
-            })
+            .Select(l => new TimelineLane(
+                NodeId: l.Key,
+                BlockCount: l.Value.Count,
+                Blocks: l.Value.ToArray()
+            ))
             .ToArray();
 
-        return JsonHelper.Serialize(new
-        {
-            laneCount = result.Length,
-            totalBlocks = result.Sum(l => l.blockCount),
-            lanes = result,
-        });
+        return JsonHelper.Serialize(new TimelineResult(
+            LaneCount: result.Length,
+            TotalBlocks: result.Sum(l => l.BlockCount),
+            Lanes: result
+        ));
     }
 
     private static string? Truncate(string? s, int maxLength)

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -25,20 +26,19 @@ public static class EvaluationTool
 
         var evaluations = entries
             .SelectMany(kvp => kvp.Value)
-            .Select(eval => new
-            {
-                id = eval.Id,
-                projectFile = eval.ProjectFile,
-                durationMs = Math.Round(eval.Duration.TotalMilliseconds, 1),
-                name = eval.Name,
-                targetFramework = eval.TargetFramework,
-                configuration = eval.Configuration,
-                platform = eval.Platform,
-                index = eval.Index,
-            })
+            .Select(eval => new EvaluationInfo(
+                Id: eval.Id,
+                ProjectFile: eval.ProjectFile,
+                DurationMs: Math.Round(eval.Duration.TotalMilliseconds, 1),
+                Name: eval.Name,
+                TargetFramework: eval.TargetFramework,
+                Configuration: eval.Configuration,
+                Platform: eval.Platform,
+                Index: eval.Index
+            ))
             .ToArray();
 
-        return JsonHelper.Serialize(new { count = evaluations.Length, evaluations });
+        return JsonHelper.Serialize(new EvaluationListResult(Count: evaluations.Length, Evaluations: evaluations));
     }
 
     [McpServerTool, Description("Gets the global properties for a specific project evaluation. Global properties are properties passed to MSBuild from the command line or parent project. Use binlog_list_evaluations to find the evaluationIndex first.")]
@@ -52,7 +52,7 @@ public static class EvaluationTool
 
         if (node is not ProjectEvaluation eval)
         {
-            return JsonHelper.Serialize(new { error = $"Node at index {evaluationIndex} is not a ProjectEvaluation (found: {node?.TypeName ?? "null"})" });
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {evaluationIndex} is not a ProjectEvaluation (found: {node?.TypeName ?? "null"})"));
         }
 
         var globalFolder = eval.FindChild<Folder>("Global");
@@ -67,13 +67,12 @@ public static class EvaluationTool
 
         if (globalFolder == null)
         {
-            return JsonHelper.Serialize(new
-            {
-                evaluationIndex,
-                projectFile = eval.ProjectFile,
-                count = 0,
-                properties = new Dictionary<string, string>()
-            });
+            return JsonHelper.Serialize(new EvaluationGlobalPropertiesResult(
+                EvaluationIndex: evaluationIndex,
+                ProjectFile: eval.ProjectFile,
+                Count: 0,
+                Properties: new Dictionary<string, string>()
+            ));
         }
 
         var properties = new Dictionary<string, string>();
@@ -82,13 +81,12 @@ public static class EvaluationTool
             properties[prop.Name] = prop.Value;
         }
 
-        return JsonHelper.Serialize(new
-        {
-            evaluationIndex,
-            projectFile = eval.ProjectFile,
-            count = properties.Count,
-            properties
-        });
+        return JsonHelper.Serialize(new EvaluationGlobalPropertiesResult(
+            EvaluationIndex: evaluationIndex,
+            ProjectFile: eval.ProjectFile,
+            Count: properties.Count,
+            Properties: properties
+        ));
     }
 
     [McpServerTool, Description("Gets properties from a specific project evaluation. Returns the final evaluated values of MSBuild properties. Optionally filter by property names. Use binlog_list_evaluations to find the evaluationIndex first.")]
@@ -103,7 +101,7 @@ public static class EvaluationTool
 
         if (node is not ProjectEvaluation eval)
         {
-            return JsonHelper.Serialize(new { error = $"Node at index {evaluationIndex} is not a ProjectEvaluation (found: {node?.TypeName ?? "null"})" });
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {evaluationIndex} is not a ProjectEvaluation (found: {node?.TypeName ?? "null"})"));
         }
 
         var allProperties = eval.GetProperties();
@@ -125,13 +123,12 @@ public static class EvaluationTool
             result = allProperties;
         }
 
-        return JsonHelper.Serialize(new
-        {
-            evaluationIndex,
-            projectFile = eval.ProjectFile,
-            count = result.Count,
-            properties = result
-        });
+        return JsonHelper.Serialize(new EvaluationPropertiesResult(
+            EvaluationIndex: evaluationIndex,
+            ProjectFile: eval.ProjectFile,
+            Count: result.Count,
+            Properties: result
+        ));
     }
 
     [McpServerTool, Description("Gets items from a specific project evaluation grouped by item type (e.g. Compile, PackageReference, ProjectReference). Each item includes its item spec (identity) and metadata. Optionally filter by item type names. Use binlog_list_evaluations to find the evaluationIndex first.")]
@@ -147,7 +144,7 @@ public static class EvaluationTool
 
         if (node is not ProjectEvaluation eval)
         {
-            return JsonHelper.Serialize(new { error = $"Node at index {evaluationIndex} is not a ProjectEvaluation (found: {node?.TypeName ?? "null"})" });
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {evaluationIndex} is not a ProjectEvaluation (found: {node?.TypeName ?? "null"})"));
         }
 
         var itemsFolder = eval.FindChild<Folder>("Items");
@@ -162,12 +159,11 @@ public static class EvaluationTool
 
         if (itemsFolder == null)
         {
-            return JsonHelper.Serialize(new
-            {
-                evaluationIndex,
-                projectFile = eval.ProjectFile,
-                itemTypes = Array.Empty<object>()
-            });
+            return JsonHelper.Serialize(new EvaluationItemsResult(
+                EvaluationIndex: evaluationIndex,
+                ProjectFile: eval.ProjectFile,
+                ItemTypes: Array.Empty<EvaluationItemType>()
+            ));
         }
 
         var addItems = itemsFolder.Children.OfType<AddItem>();
@@ -196,28 +192,25 @@ public static class EvaluationTool
                         .OfType<Metadata>()
                         .ToDictionary(m => m.Name, m => m.Value);
 
-                    return new
-                    {
-                        name = item.Name,
-                        metadata = metadata.Count > 0 ? metadata : null,
-                    };
+                    return new EvaluationItem(
+                        Name: item.Name,
+                        Metadata: metadata.Count > 0 ? metadata : null
+                    );
                 })
                 .ToArray();
 
-            return new
-            {
-                itemType = addItem.Name,
-                count = addItem.Children.OfType<Item>().Count(),
-                truncated = addItem.Children.OfType<Item>().Count() > maxItemsPerType,
-                items,
-            };
+            return new EvaluationItemType(
+                ItemType: addItem.Name,
+                Count: addItem.Children.OfType<Item>().Count(),
+                Truncated: addItem.Children.OfType<Item>().Count() > maxItemsPerType,
+                Items: items
+            );
         }).ToArray();
 
-        return JsonHelper.Serialize(new
-        {
-            evaluationIndex,
-            projectFile = eval.ProjectFile,
-            itemTypes
-        });
+        return JsonHelper.Serialize(new EvaluationItemsResult(
+            EvaluationIndex: evaluationIndex,
+            ProjectFile: eval.ProjectFile,
+            ItemTypes: itemTypes
+        ));
     }
 }

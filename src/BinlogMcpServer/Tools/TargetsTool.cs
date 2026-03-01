@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using Task = Microsoft.Build.Logging.StructuredLogger.Task;
@@ -20,26 +21,25 @@ public static class TargetsTool
 
         if (projectNode is not Project project)
         {
-            return JsonHelper.Serialize(new { error = $"Node at index {projectIndex} is not a Project (found: {projectNode?.TypeName ?? "null"})" });
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {projectIndex} is not a Project (found: {projectNode?.TypeName ?? "null"})"));
         }
 
         var targets = project.Children.OfType<Target>().ToArray();
 
-        var result = targets.Select(t => new
-        {
-            name = t.Name,
-            succeeded = t.Succeeded,
-            skipped = t.Skipped,
-            duration = t.DurationText,
-            startTime = t.StartTime.ToString("O"),
-            endTime = t.EndTime.ToString("O"),
-            parentTarget = t.ParentTarget,
-            dependsOnTargets = t.DependsOnTargets,
-            sourceFile = t.SourceFilePath,
-            index = t.Index,
-            taskCount = t.Children.OfType<Task>().Count(),
-        }).ToArray();
+        var result = targets.Select(t => new TargetInfo(
+            Name: t.Name,
+            Succeeded: t.Succeeded,
+            Skipped: t.Skipped,
+            Duration: t.DurationText,
+            StartTime: t.StartTime.ToString("O"),
+            EndTime: t.EndTime.ToString("O"),
+            ParentTarget: t.ParentTarget,
+            DependsOnTargets: t.DependsOnTargets,
+            SourceFile: t.SourceFilePath,
+            Index: t.Index,
+            TaskCount: t.Children.OfType<Task>().Count()
+        )).ToArray();
 
-        return JsonHelper.Serialize(new { projectName = project.Name, count = result.Length, targets = result });
+        return JsonHelper.Serialize(new TargetListResult(ProjectName: project.Name, Count: result.Length, Targets: result));
     }
 }

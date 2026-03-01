@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -19,7 +20,7 @@ public static class SourceFileTool
 
         if (sourceFiles == null || sourceFiles.Count == 0)
         {
-            return JsonHelper.Serialize(new { error = "No embedded source files in this binlog." });
+            return JsonHelper.Serialize(new ErrorResult("No embedded source files in this binlog."));
         }
 
         // Try exact match first, then substring match
@@ -40,14 +41,13 @@ public static class SourceFileTool
 
         if (file == null)
         {
-            return JsonHelper.Serialize(new { error = $"File not found: {filePath}", availableCount = sourceFiles.Count });
+            return JsonHelper.Serialize(new ErrorResult($"File not found: {filePath}"));
         }
 
-        return JsonHelper.Serialize(new
-        {
-            filePath = file.FullPath,
-            content = file.Text,
-        });
+        return JsonHelper.Serialize(new SourceFileContent(
+            FilePath: file.FullPath,
+            Content: file.Text
+        ));
     }
 
     [McpServerTool, Description("Lists all source files embedded in the binlog archive (project files, targets, props, etc.).")]
@@ -61,7 +61,7 @@ public static class SourceFileTool
 
         if (sourceFiles == null || sourceFiles.Count == 0)
         {
-            return JsonHelper.Serialize(new { count = 0, files = Array.Empty<string>() });
+            return JsonHelper.Serialize(new SourceFileListResult(Count: 0, Files: Array.Empty<string?>()));
         }
 
         IEnumerable<ArchiveFile> files = sourceFiles;
@@ -71,6 +71,6 @@ public static class SourceFileTool
         }
 
         var result = files.Select(f => f.FullPath).Where(p => p != null).ToArray();
-        return JsonHelper.Serialize(new { count = result.Length, files = result });
+        return JsonHelper.Serialize(new SourceFileListResult(Count: result.Length, Files: result));
     }
 }

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using BinlogMcpServer.Helpers;
@@ -31,20 +32,19 @@ public static class ExpensiveProjectsTool
             .Select(p =>
             {
                 var data = timings[p.Id];
-                return new
-                {
-                    name = p.Name,
-                    projectFile = p.ProjectFile,
-                    index = p.Index,
-                    inclusiveMs = Math.Round(data.InclusiveMs, 1),
-                    exclusiveMs = Math.Round(data.ExclusiveMs, 1),
-                    targetCount = data.TargetCount,
-                };
+                return new ExpensiveProjectInfo(
+                    Name: p.Name,
+                    ProjectFile: p.ProjectFile,
+                    Index: p.Index,
+                    InclusiveMs: Math.Round(data.InclusiveMs, 1),
+                    ExclusiveMs: Math.Round(data.ExclusiveMs, 1),
+                    TargetCount: data.TargetCount
+                );
             })
-            .OrderByDescending(x => sortByExclusive ? x.exclusiveMs : x.inclusiveMs)
+            .OrderByDescending(x => sortByExclusive ? x.ExclusiveMs : x.InclusiveMs)
             .Take(topN)
             .ToArray();
 
-        return JsonHelper.Serialize(new { count = result.Length, projects = result });
+        return JsonHelper.Serialize(new ExpensiveProjectsResult(Count: result.Length, Projects: result));
     }
 }

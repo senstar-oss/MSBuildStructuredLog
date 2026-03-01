@@ -10,6 +10,7 @@ public static class JsonHelper
         WriteIndented = false,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        TypeInfoResolverChain = { BinlogJsonContext.Default }
     };
 
     public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);

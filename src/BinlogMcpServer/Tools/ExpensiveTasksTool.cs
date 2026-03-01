@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using Task = Microsoft.Build.Logging.StructuredLogger.Task;
@@ -25,20 +26,19 @@ public static class ExpensiveTasksTool
                 var durations = items.Select(t => t.Duration.TotalMilliseconds).ToList();
                 var totalMs = durations.Sum();
 
-                return new
-                {
-                    name = g.Key,
-                    executionCount = items.Count,
-                    totalMs = Math.Round(totalMs, 1),
-                    avgMs = Math.Round(totalMs / items.Count, 1),
-                    minMs = Math.Round(durations.Min(), 1),
-                    maxMs = Math.Round(durations.Max(), 1),
-                };
+                return new ExpensiveTaskInfo(
+                    Name: g.Key,
+                    ExecutionCount: items.Count,
+                    TotalMs: Math.Round(totalMs, 1),
+                    AvgMs: Math.Round(totalMs / items.Count, 1),
+                    MinMs: Math.Round(durations.Min(), 1),
+                    MaxMs: Math.Round(durations.Max(), 1)
+                );
             })
-            .OrderByDescending(x => x.totalMs)
+            .OrderByDescending(x => x.TotalMs)
             .Take(topN)
             .ToArray();
 
-        return JsonHelper.Serialize(new { count = grouped.Length, tasks = grouped });
+        return JsonHelper.Serialize(new ExpensiveTasksResult(Count: grouped.Length, Tasks: grouped));
     }
 }

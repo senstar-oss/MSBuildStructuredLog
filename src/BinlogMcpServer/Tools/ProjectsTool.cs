@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -16,18 +17,17 @@ public static class ProjectsTool
         var build = sessions.OpenBuild(path);
         var projects = build.FindChildrenRecursive<Project>();
 
-        var result = projects.Select(p => new
-        {
-            name = p.Name,
-            projectFile = p.ProjectFile,
-            duration = p.DurationText,
-            startTime = p.StartTime.ToString("O"),
-            endTime = p.EndTime.ToString("O"),
-            nodeId = p.NodeId,
-            index = p.Index,
-            targetCount = p.Children.OfType<Target>().Count(),
-        }).ToArray();
+        var result = projects.Select(p => new ProjectInfo(
+            Name: p.Name,
+            ProjectFile: p.ProjectFile,
+            Duration: p.DurationText,
+            StartTime: p.StartTime.ToString("O"),
+            EndTime: p.EndTime.ToString("O"),
+            NodeId: p.NodeId,
+            Index: p.Index,
+            TargetCount: p.Children.OfType<Target>().Count()
+        )).ToArray();
 
-        return JsonHelper.Serialize(new { count = result.Length, projects = result });
+        return JsonHelper.Serialize(new ProjectListResult(Count: result.Length, Projects: result));
     }
 }

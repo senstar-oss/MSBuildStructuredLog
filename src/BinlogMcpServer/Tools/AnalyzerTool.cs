@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using BinlogMcpServer.Helpers;
@@ -22,7 +23,10 @@ public static class AnalyzerTool
 
         if (cscTasks.Count == 0)
         {
-            return JsonHelper.Serialize(new { message = "No Csc tasks found in the build.", analyzers = Array.Empty<object>(), generators = Array.Empty<object>() });
+            return JsonHelper.Serialize(new AnalyzerAggregateResult(
+                Analyzers: Array.Empty<AnalyzerAggregateInfo>(),
+                Generators: Array.Empty<AnalyzerAggregateInfo>()
+            ));
         }
 
         // Collect per-analyzer durations across all Csc tasks
@@ -44,7 +48,7 @@ public static class AnalyzerTool
         var analyzers = Aggregate(analyzerDurations, topN);
         var generators = Aggregate(generatorDurations, topN);
 
-        return JsonHelper.Serialize(new { analyzers, generators });
+        return JsonHelper.Serialize(new AnalyzerAggregateResult(Analyzers: analyzers, Generators: generators));
     }
 
     [McpServerTool, Description("Extracts Roslyn analyzer and source generator execution data from a specific Csc compiler task, identified by its tree index. Use binlog_get_tasks to find Csc task indices first. Returns per-assembly breakdown of analyzer and generator timing data.")]
@@ -58,13 +62,13 @@ public static class AnalyzerTool
 
         if (node is not Task task || !string.Equals(task.Name, "Csc", StringComparison.OrdinalIgnoreCase))
         {
-            return JsonHelper.Serialize(new { error = $"Node at index {taskIndex} is not a Csc task." });
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {taskIndex} is not a Csc task."));
         }
 
         var data = AnalyzerParser.ParseCscTask(task);
         if (data == null)
         {
-            return JsonHelper.Serialize(new { message = "No analyzer or generator data found for this Csc task. The build may not have been run with /reportanalyzer." });
+            return JsonHelper.Serialize(new ErrorResult("No analyzer or generator data found for this Csc task. The build may not have been run with /reportanalyzer."));
         }
 
         return JsonHelper.Serialize(data);
@@ -89,24 +93,23 @@ public static class AnalyzerTool
         }
     }
 
-    private static object[] Aggregate(Dictionary<string, List<double>> durations, int topN)
+    private static AnalyzerAggregateInfo[] Aggregate(Dictionary<string, List<double>> durations, int topN)
     {
         return durations
             .Select(kvp =>
             {
                 var name = kvp.Key;
                 var values = kvp.Value;
-                return new
-                {
-                    name,
-                    executionCount = values.Count,
-                    totalSeconds = Math.Round(values.Sum(), 3),
-                    avgSeconds = Math.Round(values.Sum() / values.Count, 3),
-                    minSeconds = Math.Round(values.Min(), 3),
-                    maxSeconds = Math.Round(values.Max(), 3),
-                };
+                return new AnalyzerAggregateInfo(
+                    Name: name,
+                    ExecutionCount: values.Count,
+                    TotalSeconds: Math.Round(values.Sum(), 3),
+                    AvgSeconds: Math.Round(values.Sum() / values.Count, 3),
+                    MinSeconds: Math.Round(values.Min(), 3),
+                    MaxSeconds: Math.Round(values.Max(), 3)
+                );
             })
-            .OrderByDescending(x => x.totalSeconds)
+            .OrderByDescending(x => x.TotalSeconds)
             .Take(topN)
             .ToArray();
     }

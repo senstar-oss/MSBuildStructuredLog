@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using Task = Microsoft.Build.Logging.StructuredLogger.Task;
@@ -24,21 +25,20 @@ public static class TasksTool
             filtered = tasks.Where(t => t.Name != null && t.Name.Contains(nameFilter, StringComparison.OrdinalIgnoreCase));
         }
 
-        var result = filtered.Select(t => new
-        {
-            name = t.Name,
-            fromAssembly = t.FromAssembly,
-            duration = t.DurationText,
-            startTime = t.StartTime.ToString("O"),
-            endTime = t.EndTime.ToString("O"),
-            sourceFile = t.SourceFilePath,
-            lineNumber = t.LineNumber,
-            index = t.Index,
-            project = t.GetNearestParent<Project>()?.Name,
-            target = t.GetNearestParent<Target>()?.Name,
-        }).ToArray();
+        var result = filtered.Select(t => new TaskSummary(
+            Name: t.Name,
+            FromAssembly: t.FromAssembly,
+            Duration: t.DurationText,
+            StartTime: t.StartTime.ToString("O"),
+            EndTime: t.EndTime.ToString("O"),
+            SourceFile: t.SourceFilePath,
+            LineNumber: t.LineNumber,
+            Index: t.Index,
+            Project: t.GetNearestParent<Project>()?.Name,
+            Target: t.GetNearestParent<Target>()?.Name
+        )).ToArray();
 
-        return JsonHelper.Serialize(new { count = result.Length, tasks = result });
+        return JsonHelper.Serialize(new TaskListResult(Count: result.Length, Tasks: result));
     }
 
     [McpServerTool, Description("Searches for all executions of a specific task by exact name across the entire build. Returns timing details sorted by duration descending.")]
@@ -60,28 +60,26 @@ public static class TasksTool
             {
                 var project = t.GetNearestParent<Project>();
                 var target = t.GetNearestParent<Target>();
-                return new
-                {
-                    name = t.Name,
-                    projectName = project?.Name,
-                    projectFile = project?.ProjectFile,
-                    projectIndex = project?.Index ?? -1,
-                    targetName = target?.Name,
-                    targetIndex = target?.Index ?? -1,
-                    taskIndex = t.Index,
-                    durationMs = t.Duration.TotalMilliseconds,
-                    durationText = t.DurationText,
-                };
+                return new TaskSearchEntry(
+                    Name: t.Name,
+                    ProjectName: project?.Name,
+                    ProjectFile: project?.ProjectFile,
+                    ProjectIndex: project?.Index ?? -1,
+                    TargetName: target?.Name,
+                    TargetIndex: target?.Index ?? -1,
+                    TaskIndex: t.Index,
+                    DurationMs: t.Duration.TotalMilliseconds,
+                    DurationText: t.DurationText
+                );
             })
-            .OrderByDescending(r => r.durationMs)
+            .OrderByDescending(r => r.DurationMs)
             .Take(topN)
             .ToArray();
 
-        return JsonHelper.Serialize(new
-        {
-            taskName,
-            totalExecutions = matching.Length,
-            results,
-        });
+        return JsonHelper.Serialize(new TaskSearchResult(
+            TaskName: taskName,
+            TotalExecutions: matching.Length,
+            Results: results
+        ));
     }
 }

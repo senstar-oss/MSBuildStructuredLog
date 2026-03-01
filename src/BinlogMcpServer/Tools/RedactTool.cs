@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using StructuredLogger.Utils;
@@ -18,7 +19,7 @@ public static class RedactTool
         var fullInputPath = Path.GetFullPath(inputPath);
         if (!File.Exists(fullInputPath))
         {
-            return JsonHelper.Serialize(new { error = $"File not found: {fullInputPath}" });
+            return JsonHelper.Serialize(new ErrorResult($"File not found: {fullInputPath}"));
         }
 
         outputPath ??= Path.ChangeExtension(fullInputPath, ".redacted.binlog");
@@ -44,13 +45,12 @@ public static class RedactTool
 
         var outputSize = new FileInfo(outputPath).Length;
 
-        return JsonHelper.Serialize(new
-        {
-            inputPath = fullInputPath,
-            outputPath,
-            inputSizeKB = inputSize / 1024,
-            outputSizeKB = outputSize / 1024,
-            tokensRedacted = tokenList.Length,
-        });
+        return JsonHelper.Serialize(new RedactResult(
+            InputPath: fullInputPath,
+            OutputPath: outputPath,
+            InputSizeKB: inputSize / 1024,
+            OutputSizeKB: outputSize / 1024,
+            TokensRedacted: tokenList.Length
+        ));
     }
 }

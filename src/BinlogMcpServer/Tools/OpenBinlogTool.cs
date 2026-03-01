@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -19,20 +20,18 @@ public static class OpenBinlogTool
         var errors = build.FindChildrenRecursive<Error>();
         var warnings = build.FindChildrenRecursive<Warning>();
 
-        var summary = new
-        {
-            succeeded = build.Succeeded,
-            duration = build.DurationText,
-            startTime = build.StartTime,
-            endTime = build.EndTime,
-            msbuildVersion = build.MSBuildVersion,
-            projectCount = projects.Count,
-            errorCount = errors.Count,
-            warningCount = warnings.Count,
-            logFilePath = build.LogFilePath,
-            fileFormatVersion = build.FileFormatVersion,
-            hasSourceFiles = build.SourceFiles?.Count > 0,
-        };
+        var summary = new BuildSummary(
+            Succeeded: build.Succeeded,
+            Duration: build.DurationText,
+            StartTime: build.StartTime,
+            EndTime: build.EndTime,
+            MsbuildVersion: build.MSBuildVersion,
+            ProjectCount: projects.Count,
+            ErrorCount: errors.Count,
+            WarningCount: warnings.Count,
+            LogFilePath: build.LogFilePath,
+            FileFormatVersion: build.FileFormatVersion,
+            HasSourceFiles: build.SourceFiles?.Count > 0);
 
         return JsonHelper.Serialize(summary);
     }

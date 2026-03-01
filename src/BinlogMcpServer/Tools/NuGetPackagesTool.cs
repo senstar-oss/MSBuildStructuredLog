@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -19,10 +20,10 @@ public static class NuGetPackagesTool
 
         if (report?.Packages == null)
         {
-            return JsonHelper.Serialize(new { count = 0, packages = Array.Empty<string>() });
+            return JsonHelper.Serialize(new NuGetPackagesResult(Count: 0, Packages: Array.Empty<string>()));
         }
 
         var packages = report.Packages.Select(p => p.ToString()).ToArray();
-        return JsonHelper.Serialize(new { count = packages.Length, packages });
+        return JsonHelper.Serialize(new NuGetPackagesResult(Count: packages.Length, Packages: packages));
     }
 }

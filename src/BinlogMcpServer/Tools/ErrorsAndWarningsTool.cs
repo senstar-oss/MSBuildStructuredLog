@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -16,17 +17,16 @@ public static class ErrorsAndWarningsTool
         var build = sessions.OpenBuild(path);
         var errors = build.FindChildrenRecursive<Error>();
 
-        var result = errors.Select(e => new
-        {
-            code = e.Code,
-            file = e.File,
-            line = e.LineNumber,
-            column = e.ColumnNumber,
-            message = e.Text,
-            projectFile = e.ProjectFile,
-        }).ToArray();
+        var result = errors.Select(e => new DiagnosticInfo(
+            Code: e.Code,
+            File: e.File,
+            LineNumber: e.LineNumber,
+            ColumnNumber: e.ColumnNumber,
+            Message: e.Text,
+            ProjectFile: e.ProjectFile
+        )).ToArray();
 
-        return JsonHelper.Serialize(new { count = result.Length, errors = result });
+        return JsonHelper.Serialize(new DiagnosticListResult(Count: result.Length, Items: result));
     }
 
     [McpServerTool, Description("Returns all build warnings from the binlog with file, line, column, code, message, and project file information.")]
@@ -37,16 +37,15 @@ public static class ErrorsAndWarningsTool
         var build = sessions.OpenBuild(path);
         var warnings = build.FindChildrenRecursive<Warning>();
 
-        var result = warnings.Select(w => new
-        {
-            code = w.Code,
-            file = w.File,
-            line = w.LineNumber,
-            column = w.ColumnNumber,
-            message = w.Text,
-            projectFile = w.ProjectFile,
-        }).ToArray();
+        var result = warnings.Select(w => new DiagnosticInfo(
+            Code: w.Code,
+            File: w.File,
+            LineNumber: w.LineNumber,
+            ColumnNumber: w.ColumnNumber,
+            Message: w.Text,
+            ProjectFile: w.ProjectFile
+        )).ToArray();
 
-        return JsonHelper.Serialize(new { count = result.Length, warnings = result });
+        return JsonHelper.Serialize(new DiagnosticListResult(Count: result.Length, Items: result));
     }
 }

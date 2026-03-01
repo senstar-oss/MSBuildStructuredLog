@@ -1,6 +1,7 @@
 using System.Collections;
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Logging;
 using Microsoft.Build.Logging.StructuredLogger;
@@ -41,14 +42,13 @@ public static class PropertiesTool
 
         var result = filtered
             .OrderBy(kvp => kvp.Key)
-            .Select(kvp => new
-            {
-                name = kvp.Key,
-                values = kvp.Value.OrderBy(s => s).ToArray(),
-            })
+            .Select(kvp => new PropertyEntry(
+                Name: kvp.Key,
+                Values: kvp.Value.OrderBy(s => s).ToArray()
+            ))
             .ToArray();
 
-        return JsonHelper.Serialize(new { count = result.Length, properties = result });
+        return JsonHelper.Serialize(new PropertyListResult(Count: result.Length, Properties: result));
     }
 
     private static void VisitProperties(IEnumerable? properties, Dictionary<string, HashSet<string>> propertyValues)

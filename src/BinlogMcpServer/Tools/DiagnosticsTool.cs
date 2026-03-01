@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -23,7 +24,7 @@ public static class DiagnosticsTool
 
         int totalErrors = 0;
         int totalWarnings = 0;
-        var filtered = new List<object>();
+        var filtered = new List<UnifiedDiagnosticInfo>();
 
         foreach (var d in allDiagnostics)
         {
@@ -50,26 +51,24 @@ public static class DiagnosticsTool
 
             if (filtered.Count < maxResults)
             {
-                filtered.Add(new
-                {
-                    severity = isError ? "error" : "warning",
-                    code = d.Code,
-                    file = d.File,
-                    line = d.LineNumber,
-                    column = d.ColumnNumber,
-                    message = d.Text,
-                    projectFile = d.ProjectFile,
-                });
+                filtered.Add(new UnifiedDiagnosticInfo(
+                    Severity: isError ? "error" : "warning",
+                    Code: d.Code,
+                    File: d.File,
+                    LineNumber: d.LineNumber,
+                    ColumnNumber: d.ColumnNumber,
+                    Message: d.Text,
+                    ProjectFile: d.ProjectFile
+                ));
             }
         }
 
-        return JsonHelper.Serialize(new
-        {
-            totalErrors,
-            totalWarnings,
-            returnedCount = filtered.Count,
-            truncated = (totalErrors + totalWarnings) > filtered.Count,
-            diagnostics = filtered,
-        });
+        return JsonHelper.Serialize(new UnifiedDiagnosticsResult(
+            TotalErrors: totalErrors,
+            TotalWarnings: totalWarnings,
+            ReturnedCount: filtered.Count,
+            Truncated: (totalErrors + totalWarnings) > filtered.Count,
+            Diagnostics: filtered.ToArray()
+        ));
     }
 }

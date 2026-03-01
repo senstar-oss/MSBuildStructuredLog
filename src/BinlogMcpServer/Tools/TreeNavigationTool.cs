@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -20,7 +21,7 @@ public static class TreeNavigationTool
 
         if (node == null)
         {
-            return JsonHelper.Serialize(new { error = $"No node found at index {nodeIndex}" });
+            return JsonHelper.Serialize(new ErrorResult($"No node found at index {nodeIndex}"));
         }
 
         var tree = SerializeNode(node, depth);

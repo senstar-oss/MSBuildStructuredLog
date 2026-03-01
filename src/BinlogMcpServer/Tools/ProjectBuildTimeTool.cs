@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using BinlogMcpServer.Helpers;
@@ -20,7 +21,7 @@ public static class ProjectBuildTimeTool
 
         if (node is not Project project)
         {
-            return JsonHelper.Serialize(new { error = $"Node at index {projectIndex} is not a Project (found: {node?.TypeName ?? "null"})" });
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {projectIndex} is not a Project (found: {node?.TypeName ?? "null"})"));
         }
 
         var excludeArray = !string.IsNullOrWhiteSpace(excludeTargets)
@@ -31,18 +32,17 @@ public static class ProjectBuildTimeTool
 
         if (!timings.TryGetValue(project.Id, out var data))
         {
-            return JsonHelper.Serialize(new { error = $"No timing data found for project at index {projectIndex}" });
+            return JsonHelper.Serialize(new ErrorResult($"No timing data found for project at index {projectIndex}"));
         }
 
-        return JsonHelper.Serialize(new
-        {
-            name = project.Name,
-            projectFile = project.ProjectFile,
-            index = project.Index,
-            inclusiveMs = Math.Round(data.InclusiveMs, 1),
-            exclusiveMs = Math.Round(data.ExclusiveMs, 1),
-            targetCount = data.TargetCount,
-            duration = project.DurationText,
-        });
+        return JsonHelper.Serialize(new ProjectBuildTimeResult(
+            Name: project.Name,
+            ProjectFile: project.ProjectFile,
+            Index: project.Index,
+            InclusiveMs: Math.Round(data.InclusiveMs, 1),
+            ExclusiveMs: Math.Round(data.ExclusiveMs, 1),
+            TargetCount: data.TargetCount,
+            Duration: project.DurationText
+        ));
     }
 }

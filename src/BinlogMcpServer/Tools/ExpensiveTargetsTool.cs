@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using BinlogMcpServer.Helpers;
@@ -26,20 +27,19 @@ public static class ExpensiveTargetsTool
                 var totalInclusiveMs = executedItems.Sum(t => t.Duration.TotalMilliseconds);
                 var totalExclusiveMs = executedItems.Sum(t => TargetTimeCalculator.CalculateExclusiveDuration(t).TotalMilliseconds);
 
-                return new
-                {
-                    name = g.Key,
-                    executionCount = executedItems.Count,
-                    skipCount = items.Count - executedItems.Count,
-                    totalInclusiveMs = Math.Round(totalInclusiveMs, 1),
-                    totalExclusiveMs = Math.Round(totalExclusiveMs, 1),
-                    avgExclusiveMs = executedItems.Count > 0 ? Math.Round(totalExclusiveMs / executedItems.Count, 1) : 0,
-                };
+                return new ExpensiveTargetInfo(
+                    Name: g.Key,
+                    ExecutionCount: executedItems.Count,
+                    SkipCount: items.Count - executedItems.Count,
+                    TotalInclusiveMs: Math.Round(totalInclusiveMs, 1),
+                    TotalExclusiveMs: Math.Round(totalExclusiveMs, 1),
+                    AvgExclusiveMs: executedItems.Count > 0 ? Math.Round(totalExclusiveMs / executedItems.Count, 1) : 0
+                );
             })
-            .OrderByDescending(x => x.totalExclusiveMs)
+            .OrderByDescending(x => x.TotalExclusiveMs)
             .Take(topN)
             .ToArray();
 
-        return JsonHelper.Serialize(new { count = grouped.Length, targets = grouped });
+        return JsonHelper.Serialize(new ExpensiveTargetsResult(Count: grouped.Length, Targets: grouped));
     }
 }

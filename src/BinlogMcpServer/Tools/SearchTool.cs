@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Linq;
 using System.Threading;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using StructuredLogViewer;
@@ -28,22 +29,20 @@ public static class SearchTool
         var results = search.FindNodes(query, CancellationToken.None);
         var resultList = results.ToList();
 
-        var output = resultList.Select(r => new
-        {
-            type = r.Node?.TypeName,
-            text = Truncate(r.Node?.GetFullText(), 500),
-            parentChain = GetParentChain(r.Node),
-            duration = r.Duration != default ? r.Duration.ToString() : null,
-            startTime = r.StartTime != default ? r.StartTime.ToString("O") : null,
-            endTime = r.EndTime != default ? r.EndTime.ToString("O") : null,
-        }).ToArray();
+        var output = resultList.Select(r => new SearchResultEntry(
+            Type: r.Node?.TypeName,
+            Text: Truncate(r.Node?.GetFullText(), 500),
+            ParentChain: GetParentChain(r.Node),
+            Duration: r.Duration != default ? r.Duration.ToString() : null,
+            StartTime: r.StartTime != default ? r.StartTime.ToString("O") : null,
+            EndTime: r.EndTime != default ? r.EndTime.ToString("O") : null
+        )).ToArray();
 
-        return JsonHelper.Serialize(new
-        {
-            count = output.Length,
-            query,
-            results = output,
-        });
+        return JsonHelper.Serialize(new Models.SearchResult(
+            Count: output.Length,
+            Query: query,
+            Results: output
+        ));
     }
 
     private static string[]? GetParentChain(BaseNode? node)

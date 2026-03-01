@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 using BinlogMcpServer.Helpers;
@@ -20,28 +21,26 @@ public static class ProjectTargetTimesTool
 
         if (node is not Project project)
         {
-            return JsonHelper.Serialize(new { error = $"Node at index {projectIndex} is not a Project (found: {node?.TypeName ?? "null"})" });
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {projectIndex} is not a Project (found: {node?.TypeName ?? "null"})"));
         }
 
         var targets = project.Children.OfType<Target>().ToArray();
 
-        var result = targets.Select(t => new
-        {
-            name = t.Name,
-            index = t.Index,
-            inclusiveMs = Math.Round(t.Duration.TotalMilliseconds, 1),
-            exclusiveMs = Math.Round(TargetTimeCalculator.CalculateExclusiveDuration(t).TotalMilliseconds, 1),
-            succeeded = t.Succeeded,
-            skipped = t.Skipped,
-            taskCount = t.Children.OfType<Task>().Count(),
-        }).ToArray();
+        var result = targets.Select(t => new ProjectTargetTimeInfo(
+            Name: t.Name,
+            Index: t.Index,
+            InclusiveMs: Math.Round(t.Duration.TotalMilliseconds, 1),
+            ExclusiveMs: Math.Round(TargetTimeCalculator.CalculateExclusiveDuration(t).TotalMilliseconds, 1),
+            Succeeded: t.Succeeded,
+            Skipped: t.Skipped,
+            TaskCount: t.Children.OfType<Task>().Count()
+        )).ToArray();
 
-        return JsonHelper.Serialize(new
-        {
-            projectName = project.Name,
-            projectFile = project.ProjectFile,
-            count = result.Length,
-            targets = result,
-        });
+        return JsonHelper.Serialize(new ProjectTargetTimesResult(
+            ProjectName: project.Name,
+            ProjectFile: project.ProjectFile,
+            Count: result.Length,
+            Targets: result
+        ));
     }
 }

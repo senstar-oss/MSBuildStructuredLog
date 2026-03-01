@@ -16,6 +16,11 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.Debug" />
+    <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="System.Text.Json" VersionOverride="10.0.3" />
     <PackageReference Include="System.Memory" VersionOverride="4.6.3" />
     <PackageReference Include="System.Runtime.CompilerServices.Unsafe" VersionOverride="6.1.2" />
