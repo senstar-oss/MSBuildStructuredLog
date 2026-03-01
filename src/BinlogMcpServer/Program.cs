@@ -10,7 +10,8 @@ builder.Services.AddSingleton<BinlogSessionManager>();
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    .WithPromptsFromAssembly();
 
 var app = builder.Build();
 await app.RunAsync();
