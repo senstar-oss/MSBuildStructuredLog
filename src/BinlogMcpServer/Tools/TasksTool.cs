@@ -10,11 +10,14 @@ namespace BinlogMcpServer.Tools;
 [McpServerToolType]
 public static class TasksTool
 {
-    [McpServerTool, Description("Lists all tasks in the build, optionally filtered by name. Returns task name, assembly, duration, source file, line number, and tree index.")]
+    [McpServerTool, Description("Lists all tasks in the build, optionally filtered by name. Returns task name, assembly, duration, source file, line number, and tree index. Results are paginated — use skip/maxResults to page through large builds.")]
     public static string binlog_get_tasks(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
-        [Description("Optional task name filter (case-insensitive substring match)")] string? nameFilter = null)
+        [Description("Optional task name filter (case-insensitive substring match)")] string? nameFilter = null,
+        [Description("Optional project name/path filter (case-insensitive substring match)")] string? projectFilter = null,
+        [Description("Maximum number of results to return (default: 200)")] int maxResults = 200,
+        [Description("Number of results to skip for pagination (default: 0)")] int skip = 0)
     {
         var build = sessions.OpenBuild(path);
         var tasks = build.FindChildrenRecursive<Task>();
@@ -22,23 +25,41 @@ public static class TasksTool
         IEnumerable<Task> filtered = tasks;
         if (!string.IsNullOrEmpty(nameFilter))
         {
-            filtered = tasks.Where(t => t.Name != null && t.Name.Contains(nameFilter, StringComparison.OrdinalIgnoreCase));
+            filtered = filtered.Where(t => t.Name != null && t.Name.Contains(nameFilter, StringComparison.OrdinalIgnoreCase));
+        }
+        if (!string.IsNullOrEmpty(projectFilter))
+        {
+            filtered = filtered.Where(t =>
+            {
+                var proj = t.GetNearestParent<Project>();
+                return proj != null &&
+                    ((proj.Name != null && proj.Name.Contains(projectFilter, StringComparison.OrdinalIgnoreCase)) ||
+                     (proj.ProjectFile != null && proj.ProjectFile.Contains(projectFilter, StringComparison.OrdinalIgnoreCase)));
+            });
         }
 
-        var result = filtered.Select(t => new TaskSummary(
-            Name: t.Name,
-            FromAssembly: t.FromAssembly,
-            Duration: t.DurationText,
-            StartTime: t.StartTime.ToString("O"),
-            EndTime: t.EndTime.ToString("O"),
-            SourceFile: t.SourceFilePath,
-            LineNumber: t.LineNumber,
-            Index: t.Index,
-            Project: t.GetNearestParent<Project>()?.Name,
-            Target: t.GetNearestParent<Target>()?.Name
-        )).ToArray();
+        var all = filtered.ToArray();
+        var totalCount = all.Length;
 
-        return JsonHelper.Serialize(new TaskListResult(Count: result.Length, Tasks: result));
+        var result = all
+            .Skip(skip)
+            .Take(maxResults)
+            .Select(t => new TaskSummary(
+                Name: t.Name,
+                FromAssembly: t.FromAssembly,
+                Duration: t.DurationText,
+                StartTime: t.StartTime.ToString("O"),
+                EndTime: t.EndTime.ToString("O"),
+                SourceFile: t.SourceFilePath,
+                LineNumber: t.LineNumber,
+                Index: t.Index,
+                Project: t.GetNearestParent<Project>()?.Name,
+                Target: t.GetNearestParent<Target>()?.Name
+            )).ToArray();
+
+        return JsonHelper.Serialize(new TaskListResult(
+            TotalCount: totalCount, Count: result.Length,
+            Truncated: skip + result.Length < totalCount, Tasks: result));
     }
 
     [McpServerTool, Description("Searches for all executions of a specific task by exact name across the entire build. Returns timing details sorted by duration descending.")]

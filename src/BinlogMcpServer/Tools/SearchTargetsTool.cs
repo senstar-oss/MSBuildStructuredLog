@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Linq;
 using BinlogMcpServer.Helpers;
+using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
 
@@ -28,27 +29,20 @@ public static class SearchTargetsTool
             {
                 var project = t.GetNearestParent<Project>();
                 var exclusiveDuration = TargetTimeCalculator.CalculateExclusiveDuration(t);
-                return new
-                {
-                    projectName = project?.Name,
-                    projectFile = project?.ProjectFile,
-                    projectIndex = project?.Index ?? -1,
-                    targetIndex = t.Index,
-                    inclusiveDurationMs = t.Duration.TotalMilliseconds,
-                    exclusiveDurationMs = exclusiveDuration.TotalMilliseconds,
-                    succeeded = t.Succeeded,
-                    skipped = t.Skipped,
-                };
+                return new SearchTargetEntry(
+                    ProjectName: project?.Name,
+                    ProjectFile: project?.ProjectFile,
+                    ProjectIndex: project?.Index ?? -1,
+                    TargetIndex: t.Index,
+                    InclusiveDurationMs: Math.Round(t.Duration.TotalMilliseconds, 1),
+                    ExclusiveDurationMs: Math.Round(exclusiveDuration.TotalMilliseconds, 1),
+                    Succeeded: t.Succeeded,
+                    Skipped: t.Skipped);
             })
-            .OrderByDescending(r => r.inclusiveDurationMs)
+            .OrderByDescending(r => r.InclusiveDurationMs)
             .Take(topN)
             .ToArray();
 
-        return JsonHelper.Serialize(new
-        {
-            targetName,
-            executionCount = matching.Length,
-            results,
-        });
+        return JsonHelper.Serialize(new SearchTargetResult(targetName, matching.Length, results));
     }
 }

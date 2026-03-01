@@ -69,6 +69,7 @@ namespace BinlogMcpServer;
 [JsonSerializable(typeof(CscAnalyzerData))]
 [JsonSerializable(typeof(AssemblyAnalyzerData))]
 [JsonSerializable(typeof(AnalyzerInfo))]
+[JsonSerializable(typeof(TreeNodeInfo))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(Dictionary<string, object?>))]
 public partial class BinlogJsonContext : JsonSerializerContext

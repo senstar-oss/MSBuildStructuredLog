@@ -19,9 +19,50 @@ dotnet build src/BinlogMcpServer/BinlogMcpServer.csproj
 
 ## Installation
 
-The MCP server uses **stdio** transport. Configure your MCP-compatible client (VS Code, GitHub Copilot, Claude Desktop, etc.) to launch it.
+The MCP server uses **stdio** transport. There are several ways to install and configure it.
 
-### VS Code / GitHub Copilot
+### From NuGet package (recommended)
+
+The server is published as a .NET tool NuGet package with `PackageType=McpServer`. VS Code and other MCP clients can install it directly.
+
+#### VS Code / GitHub Copilot
+
+Add to your `.vscode/mcp.json` (or user settings):
+
+```jsonc
+{
+  "servers": {
+    "binlog": {
+      "type": "nupkg",
+      "package": "senstar.binlog.mcp",
+      "version": "1.0.32"
+    }
+  }
+}
+```
+
+#### Manual dotnet tool install
+
+```bash
+dotnet tool install -g senstar.binlog.mcp
+```
+
+Then configure your MCP client to use the installed tool:
+
+```jsonc
+{
+  "servers": {
+    "binlog": {
+      "type": "stdio",
+      "command": "binlog-mcp-server"
+    }
+  }
+}
+```
+
+### From source
+
+#### VS Code / GitHub Copilot
 
 Add the following to your `.vscode/mcp.json` (or user settings):
 
@@ -39,7 +80,7 @@ Add the following to your `.vscode/mcp.json` (or user settings):
 
 A sample configuration file is included: [mcp.json](mcp.json).
 
-### Claude Desktop
+#### Claude Desktop
 
 Add to your `claude_desktop_config.json`:
 
@@ -54,7 +95,7 @@ Add to your `claude_desktop_config.json`:
 }
 ```
 
-### Pre-built executable
+#### Pre-built executable
 
 You can also publish a self-contained executable and point to it directly:
 

@@ -9,11 +9,13 @@ namespace BinlogMcpServer.Tools;
 [McpServerToolType]
 public static class EvaluationTool
 {
-    [McpServerTool, Description("Lists all project evaluations in the binlog. Evaluations represent MSBuild's property/item evaluation phase before targets run. Optionally filter by project file path. Returns evaluation id, projectFile, duration, name, targetFramework, configuration, platform, and tree index for further inspection.")]
+    [McpServerTool, Description("Lists all project evaluations in the binlog. Evaluations represent MSBuild's property/item evaluation phase before targets run. Optionally filter by project file path. Results are paginated — use skip/maxResults to page through large builds.")]
     public static string binlog_list_evaluations(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
-        [Description("Optional filter: only return evaluations whose project file path contains this string (case-insensitive substring match)")] string? projectFilePath = null)
+        [Description("Optional filter: only return evaluations whose project file path contains this string (case-insensitive substring match)")] string? projectFilePath = null,
+        [Description("Maximum number of results to return (default: 200)")] int maxResults = 200,
+        [Description("Number of results to skip for pagination (default: 0)")] int skip = 0)
     {
         var data = sessions.GetData(path);
 
@@ -38,7 +40,12 @@ public static class EvaluationTool
             ))
             .ToArray();
 
-        return JsonHelper.Serialize(new EvaluationListResult(Count: evaluations.Length, Evaluations: evaluations));
+        var totalCount = evaluations.Length;
+        var result = evaluations.Skip(skip).Take(maxResults).ToArray();
+
+        return JsonHelper.Serialize(new EvaluationListResult(
+            TotalCount: totalCount, Count: result.Length,
+            Truncated: skip + result.Length < totalCount, Evaluations: result));
     }
 
     [McpServerTool, Description("Gets the global properties for a specific project evaluation. Global properties are properties passed to MSBuild from the command line or parent project. Use binlog_list_evaluations to find the evaluationIndex first.")]

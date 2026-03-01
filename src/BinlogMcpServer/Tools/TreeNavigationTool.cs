@@ -28,52 +28,65 @@ public static class TreeNavigationTool
         return JsonHelper.Serialize(tree);
     }
 
-    private static object SerializeNode(BaseNode node, int remainingDepth)
+    private static TreeNodeInfo SerializeNode(BaseNode node, int remainingDepth)
     {
-        var result = new Dictionary<string, object?>
-        {
-            ["type"] = node.TypeName,
-            ["text"] = Truncate(node.GetFullText(), 500),
-        };
+        int? index = null;
+        string? duration = null;
+        string? startTime = null;
+        string? endTime = null;
+        int? nodeId = null;
 
         if (node is TimedNode timed)
         {
-            result["index"] = timed.Index;
-            result["duration"] = timed.DurationText;
-            result["startTime"] = timed.StartTime.ToString("O");
-            result["endTime"] = timed.EndTime.ToString("O");
-            result["nodeId"] = timed.NodeId;
+            index = timed.Index;
+            duration = timed.DurationText;
+            startTime = timed.StartTime.ToString("O");
+            endTime = timed.EndTime.ToString("O");
+            nodeId = timed.NodeId;
         }
 
-        if (node is NamedNode named)
-        {
-            result["name"] = named.Name;
-        }
-
-        if (node is IHasSourceFile sourceFile)
-        {
-            result["sourceFile"] = sourceFile.SourceFilePath;
-        }
+        string? name = node is NamedNode named ? named.Name : null;
+        string? sourceFile = node is IHasSourceFile sf ? sf.SourceFilePath : null;
+        string? code = null;
+        string? file = null;
+        int? line = null;
 
         if (node is AbstractDiagnostic diagnostic)
         {
-            result["code"] = diagnostic.Code;
-            result["file"] = diagnostic.File;
-            result["line"] = diagnostic.LineNumber;
+            code = diagnostic.Code;
+            file = diagnostic.File;
+            line = diagnostic.LineNumber;
         }
 
-        if (node is TreeNode treeNode && treeNode.HasChildren && remainingDepth > 0)
+        int? childCount = null;
+        TreeNodeInfo[]? children = null;
+
+        if (node is TreeNode treeNode && treeNode.HasChildren)
         {
-            var children = treeNode.Children.Select(c => SerializeNode(c, remainingDepth - 1)).ToArray();
-            result["children"] = children;
-            result["childCount"] = treeNode.Children.Count;
-        }
-        else if (node is TreeNode tn && tn.HasChildren)
-        {
-            result["childCount"] = tn.Children.Count;
+            childCount = treeNode.Children.Count;
+            if (remainingDepth > 0)
+            {
+                children = treeNode.Children
+                    .Select(c => SerializeNode(c, remainingDepth - 1))
+                    .ToArray();
+            }
         }
 
-        return result;
+        return new TreeNodeInfo(
+            Type: node.TypeName,
+            Text: Truncate(node.GetFullText(), 500),
+            Index: index,
+            Duration: duration,
+            StartTime: startTime,
+            EndTime: endTime,
+            NodeId: nodeId,
+            Name: name,
+            SourceFile: sourceFile,
+            Code: code,
+            File: file,
+            Line: line,
+            ChildCount: childCount,
+            Children: children);
     }
 
     private static string? Truncate(string? s, int maxLength)

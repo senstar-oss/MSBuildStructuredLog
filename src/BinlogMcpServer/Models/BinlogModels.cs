@@ -10,20 +10,20 @@ public record BuildSummary(
     string? LogFilePath, int FileFormatVersion, bool HasSourceFiles);
 
 // ProjectsTool
-public record ProjectListResult(int Count, ProjectInfo[] Projects);
+public record ProjectListResult(int TotalCount, int Count, bool Truncated, ProjectInfo[] Projects);
 public record ProjectInfo(
     string? Name, string? ProjectFile, string? Duration,
     string StartTime, string EndTime, int NodeId, int Index, int TargetCount);
 
 // TargetsTool
-public record TargetListResult(string? ProjectName, int Count, TargetInfo[] Targets);
+public record TargetListResult(string? ProjectName, int TotalCount, int Count, bool Truncated, TargetInfo[] Targets);
 public record TargetInfo(
     string? Name, bool Succeeded, bool Skipped, string? Duration,
     string StartTime, string EndTime, string? ParentTarget, string? DependsOnTargets,
     string? SourceFile, int Index, int TaskCount);
 
 // TasksTool — binlog_get_tasks
-public record TaskListResult(int Count, TaskSummary[] Tasks);
+public record TaskListResult(int TotalCount, int Count, bool Truncated, TaskSummary[] Tasks);
 public record TaskSummary(
     string? Name, string? FromAssembly, string? Duration,
     string StartTime, string EndTime, string? SourceFile,
@@ -37,7 +37,7 @@ public record TaskSearchEntry(
     double DurationMs, string? DurationText);
 
 // ErrorsAndWarningsTool
-public record DiagnosticListResult(int Count, DiagnosticInfo[] Items);
+public record DiagnosticListResult(int TotalCount, int Count, bool Truncated, DiagnosticInfo[] Items);
 public record DiagnosticInfo(
     string? Code, string? File, int LineNumber, int ColumnNumber,
     string? Message, string? ProjectFile);
@@ -58,7 +58,7 @@ public record SearchResultEntry(
 
 // SourceFileTool
 public record SourceFileContent(string? FilePath, string? Content);
-public record SourceFileListResult(int Count, string?[] Files);
+public record SourceFileListResult(int TotalCount, int Count, bool Truncated, string?[] Files);
 
 // StatsTool
 public record BinlogStats(
@@ -68,25 +68,25 @@ public record BinlogStats(
     long NameValueListCount, long NameValueListTotalSize);
 
 // CompilerInvocationsTool
-public record CompilerInvocationsResult(int Count, CompilerInvocationInfo[] Invocations);
+public record CompilerInvocationsResult(int TotalCount, int Count, bool Truncated, CompilerInvocationInfo[] Invocations);
 public record CompilerInvocationInfo(string? Language, string? ProjectFilePath, string? CommandLineArguments);
 
 // DoubleWritesTool
-public record DoubleWritesResult(int Count, DoubleWriteEntry[] DoubleWrites);
+public record DoubleWritesResult(int TotalCount, int Count, bool Truncated, DoubleWriteEntry[] DoubleWrites);
 public record DoubleWriteEntry(string Destination, string[] Sources);
 
 // PropertiesTool
-public record PropertyListResult(int Count, PropertyEntry[] Properties);
+public record PropertyListResult(int TotalCount, int Count, bool Truncated, PropertyEntry[] Properties);
 public record PropertyEntry(string Name, string[] Values);
 
 // NuGetPackagesTool
-public record NuGetPackagesResult(int Count, string[] Packages);
+public record NuGetPackagesResult(int TotalCount, int Count, bool Truncated, string[] Packages);
 
 // RedactTool
 public record RedactResult(string InputPath, string OutputPath, long InputSizeKB, long OutputSizeKB, int TokensRedacted);
 
 // TimelineTool
-public record TimelineResult(int LaneCount, int TotalBlocks, TimelineLane[] Lanes);
+public record TimelineResult(int LaneCount, int TotalBlocks, bool Truncated, TimelineLane[] Lanes);
 public record TimelineLane(int NodeId, int BlockCount, TimelineBlock[] Blocks);
 public record TimelineBlock(
     string? Type, string? Text, string StartTime, string EndTime,
@@ -110,7 +110,7 @@ public record ProjectBuildTimeResult(
     double InclusiveMs, double ExclusiveMs, int TargetCount, string? Duration);
 
 // ProjectTargetTimesTool
-public record ProjectTargetTimesResult(string? ProjectName, string? ProjectFile, int Count, ProjectTargetTimeInfo[] Targets);
+public record ProjectTargetTimesResult(string? ProjectName, string? ProjectFile, int TotalCount, int Count, bool Truncated, ProjectTargetTimeInfo[] Targets);
 public record ProjectTargetTimeInfo(
     string? Name, int Index, double InclusiveMs, double ExclusiveMs,
     bool Succeeded, bool Skipped, int TaskCount);
@@ -122,7 +122,7 @@ public record ExpensiveTaskInfo(
     double AvgMs, double MinMs, double MaxMs);
 
 // EvaluationTool
-public record EvaluationListResult(int Count, EvaluationInfo[] Evaluations);
+public record EvaluationListResult(int TotalCount, int Count, bool Truncated, EvaluationInfo[] Evaluations);
 public record EvaluationInfo(
     int Id, string? ProjectFile, double DurationMs,
     string? Name, string? TargetFramework, string? Configuration,
@@ -173,3 +173,11 @@ public record NameValuePair(string Name, string? Value);
 
 public record TasksInTargetResult(string? TargetName, string? ProjectName, TaskInTargetInfo[] Tasks);
 public record TaskInTargetInfo(string? Name, string? Duration, int Index, bool Succeeded);
+
+// TreeNavigationTool
+public record TreeNodeInfo(
+    string? Type, string? Text, int? Index, string? Duration,
+    string? StartTime, string? EndTime, int? NodeId,
+    string? Name, string? SourceFile,
+    string? Code, string? File, int? Line,
+    int? ChildCount, TreeNodeInfo[]? Children);

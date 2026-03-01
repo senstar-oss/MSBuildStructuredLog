@@ -50,18 +50,20 @@ public static class SourceFileTool
         ));
     }
 
-    [McpServerTool, Description("Lists all source files embedded in the binlog archive (project files, targets, props, etc.).")]
+    [McpServerTool, Description("Lists all source files embedded in the binlog archive (project files, targets, props, etc.). Results are paginated.")]
     public static string binlog_list_source_files(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
-        [Description("Optional filename filter (case-insensitive substring match)")] string? filter = null)
+        [Description("Optional filename filter (case-insensitive substring match)")] string? filter = null,
+        [Description("Maximum number of results to return (default: 500)")] int maxResults = 500,
+        [Description("Number of results to skip for pagination (default: 0)")] int skip = 0)
     {
         var build = sessions.OpenBuild(path);
         var sourceFiles = build.SourceFiles;
 
         if (sourceFiles == null || sourceFiles.Count == 0)
         {
-            return JsonHelper.Serialize(new SourceFileListResult(Count: 0, Files: Array.Empty<string?>()));
+            return JsonHelper.Serialize(new SourceFileListResult(TotalCount: 0, Count: 0, Truncated: false, Files: Array.Empty<string?>()));
         }
 
         IEnumerable<ArchiveFile> files = sourceFiles;
@@ -70,7 +72,12 @@ public static class SourceFileTool
             files = sourceFiles.Where(f => f.FullPath != null && f.FullPath.Contains(filter, StringComparison.OrdinalIgnoreCase));
         }
 
-        var result = files.Select(f => f.FullPath).Where(p => p != null).ToArray();
-        return JsonHelper.Serialize(new SourceFileListResult(Count: result.Length, Files: result));
+        var all = files.Select(f => f.FullPath).Where(p => p != null).ToArray();
+        var totalCount = all.Length;
+        var result = all.Skip(skip).Take(maxResults).ToArray();
+
+        return JsonHelper.Serialize(new SourceFileListResult(
+            TotalCount: totalCount, Count: result.Length,
+            Truncated: skip + result.Length < totalCount, Files: result));
     }
 }
