@@ -72,6 +72,23 @@ public class BinlogSessionManager
         var build = BinaryLog.ReadBuild(path);
         BuildAnalyzer.AnalyzeBuild(build);
 
+        // Wire up TextProvider for TargetGraph support
+        if (build.SourceFilesArchive != null || build.SourceFiles?.Count > 0)
+        {
+            try
+            {
+                var sourceFileResolver = build.SourceFiles != null
+                    ? new StructuredLogViewer.SourceFileResolver(build.SourceFiles)
+                    : new StructuredLogViewer.SourceFileResolver(path);
+                var preprocessedFileManager = new StructuredLogViewer.PreprocessedFileManager(build, sourceFileResolver);
+                build.TextProvider = evaluation => preprocessedFileManager.GetPreprocessedText(evaluation);
+            }
+            catch
+            {
+                // If preprocessing setup fails, target graph will be unavailable but everything else works
+            }
+        }
+
         var projectsById = new Dictionary<int, Project>();
         foreach (var project in build.FindChildrenRecursive<Project>())
         {

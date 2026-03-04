@@ -40,7 +40,7 @@ Add to your `.vscode/mcp.json` (or user settings):
   }
 }
 ```
-
+0
 #### Manual dotnet tool install
 
 ```bash

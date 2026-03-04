@@ -181,3 +181,76 @@ public record TreeNodeInfo(
     string? Name, string? SourceFile,
     string? Code, string? File, int? Line,
     int? ChildCount, TreeNodeInfo[]? Children);
+
+// ImportTool — binlog_get_imports
+public record ImportListResult(
+    int TotalCount, int Count, bool Truncated,
+    int EvaluationIndex, string? ProjectFile, ImportEntry[] Imports);
+public record ImportEntry(
+    string? ProjectFilePath, string? ImportedFilePath,
+    int Line, int Column, bool IsNotImported,
+    string? Reason, int Depth);
+
+// ImportTool — binlog_find_import
+public record ImportSearchResult(
+    int TotalCount, int Count, bool Truncated,
+    string SearchPath, ImportSearchEntry[] Matches);
+public record ImportSearchEntry(
+    int EvaluationIndex, string? EvaluationProjectFile,
+    string? ProjectFilePath, string? ImportedFilePath,
+    int Line, int Column);
+
+// PropertyReassignmentTool — binlog_get_property_reassignments
+public record PropertyReassignmentResult(
+    int EvaluationIndex, string? ProjectFile, string? PropertyName,
+    int TotalCount, int Count, bool Truncated,
+    PropertyReassignmentEntry[]? Entries,
+    PropertyReassignmentSummary[]? Summaries);
+public record PropertyReassignmentEntry(
+    string? PropertyName, string? PreviousValue, string? NewValue,
+    string? FilePath, int? Line, string? Text);
+public record PropertyReassignmentSummary(
+    string? PropertyName, int ReassignmentCount);
+
+// PropertyReassignmentTool — binlog_trace_property
+public record PropertyTraceResult(
+    string PropertyName, int TotalCount, int Count, bool Truncated,
+    PropertyTraceEntry[] Entries);
+public record PropertyTraceEntry(
+    int EvaluationIndex, string? ProjectFile, string? FinalValue,
+    int ReassignmentCount, PropertyReassignmentEntry[]? Reassignments);
+
+// ProjectReferenceTool — binlog_get_project_references
+public record ProjectReferenceResult(
+    int TotalCount, int Count, bool Truncated,
+    int VertexCount, int MaxHeight, ProjectReferenceNode[] Nodes);
+public record ProjectReferenceNode(
+    string? ProjectPath, string? Title, int Height, int Depth,
+    int InDegree, int OutDegree,
+    string[] DirectReferences, string[] ReferencedBy);
+
+// ProjectReferenceTool — binlog_get_critical_path
+public record CriticalPathResult(
+    int PathLength, int VertexCount, int MaxHeight,
+    int SourceCount, int SinkCount, CriticalPathNode[] Path);
+public record CriticalPathNode(
+    string? ProjectPath, string? Title, int Height, int Depth);
+
+// TargetGraphTool — binlog_get_target_graph
+public record TargetGraphResult(
+    int EvaluationIndex, string? ProjectFile, string? TargetName,
+    int TotalTargetCount, string[]? RootTargets,
+    TargetGraphNode? Detail, TargetGraphSummary[]? Summary);
+public record TargetGraphNode(
+    string? Name, string[] BeforeTargets, string[] AfterTargets,
+    string[] DependsOnTargets, string[] RunsBeforeThis,
+    string[] RunsAfterThis, string[] DependedOnBy);
+public record TargetGraphSummary(
+    string? Name, int BeforeTargetCount,
+    int AfterTargetCount, int DependsOnTargetCount);
+
+// EnvironmentTool — binlog_get_environment
+public record EnvironmentResult(
+    int TotalCount, int Count, bool Truncated,
+    EnvironmentVariable[] Variables);
+public record EnvironmentVariable(string? Name, string? Value);
