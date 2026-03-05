@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class NuGetPackagesTool
 {
     [McpServerTool, Description("Lists all NuGet packages referenced in the build, extracted from the binlog's embedded project.assets.json files. Results are paginated.")]

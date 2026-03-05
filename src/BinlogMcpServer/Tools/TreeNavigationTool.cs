@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class TreeNavigationTool
 {
     [McpServerTool, Description("Gets a subtree of the build by node tree index. Use this to drill into any part of the build tree. Returns the node and its children down to the specified depth.")]

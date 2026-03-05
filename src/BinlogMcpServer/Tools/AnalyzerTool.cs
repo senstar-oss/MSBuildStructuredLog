@@ -7,7 +7,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class AnalyzerTool
 {
     [McpServerTool, Description("Lists the most expensive Roslyn analyzers and source generators across all Csc compiler task invocations in the build, aggregated by analyzer name. Roslyn analyzers run during compilation to detect code issues and enforce rules; profiling them helps identify which analyzers contribute most to build time. Returns execution count, total/avg/min/max seconds for each analyzer and generator.")]

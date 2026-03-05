@@ -4,141 +4,45 @@
 
 This document catalogs features available in the MSBuildStructuredLog ObjectModel and Analyzers
 that are **not yet exposed** through the MCP server. Each category includes the data source,
-why it matters, and proposed new tools/prompts.
+why it matters, and proposed new entity/scope values or tools.
 
-Current state: **38 tools + 2 prompts** across 27 tool files.
+Current state: **8 capability tools + 2 prompts** (as of v1.0.37).
 
----
+The 8 tools and their routing keys:
 
-## Category A: Import Chain Analysis (HIGH IMPACT)
-
-**Data source:** `ProjectEvaluation.ImportsFolder`, `Import`, `NoImport`, `GetAllImportsTransitive()`
-
-The `ProjectEvaluation` node has a full `ImportsFolder` containing an `Import` tree where each
-node maps source file → imported file with line/column. `NoImport` nodes capture failed imports
-with reasons (false condition, file not found, expression evaluated to empty, invalid file).
-`GetAllImportsTransitive()` returns all imports as a flat list. The `ImportTreeAnalyzer` parses
-these from `ProjectImportedEventArgs`.
-
-**Why it matters:** Understanding *where* properties and targets come from is one of the most
-common MSBuild debugging tasks. "Why does my `OutputPath` have this value?" → it was set in
-`Directory.Build.props` which was imported at line 3 of `Sdk.props`.
-
-**Key types:**
-- `Import` — `ProjectFilePath`, `ImportedProjectFilePath`, `Line`, `Column`
-- `NoImport` — `ProjectFilePath`, `ImportedFileSpec`, `Reason`, `Line`, `Column`
-
-### Proposed Tools
-
-| Tool | Description |
-|------|-------------|
-| `binlog_get_imports` | Given an evaluationIndex, return the full import tree (source file → imported file, line, column). Filter by path substring. Include NoImport entries with reasons. |
-| `binlog_find_import` | Search across all evaluations for who imports a specific file (e.g., "who imports Directory.Build.props?"). |
+| Tool | Routing | Values |
+|------|---------|--------|
+| `binlog_session` | `action` | `open \| close \| list \| redact` |
+| `binlog_structure` | `entity` | `projects \| targets \| tasks \| tree \| project_references \| target_graph \| target_info \| task_info \| tasks_in_target` |
+| `binlog_diagnostics` | `severity` | `all \| errors \| warnings` |
+| `binlog_evaluation` | `entity` | `list \| properties_global \| properties \| items \| imports \| find_import \| build_properties \| reassignments` |
+| `binlog_performance` | `scope` | `projects \| targets \| tasks \| analyzers \| task_analyzers \| timeline \| critical_path \| project_build_time \| project_target_times \| target_executions` |
+| `binlog_artifacts` | `entity` | `compiler_invocations \| nuget \| tools \| source_files \| source_file \| double_writes` |
+| `binlog_metadata` | `entity` | `stats \| environment` |
+| `binlog_search` | `query` | MSBuild structured log viewer DSL |
 
 ---
 
-## Category B: Property Reassignment Tracking (HIGH IMPACT)
+## ✅ Previously Proposed — Now Covered
 
-**Data source:** `ProjectEvaluation.PropertyReassignmentFolder`, `ProjectEvaluation.PropertyAssignmentFolder`
+### A: Import Chain Analysis
+**Now exposed via:** `binlog_evaluation` entity=`imports` (full tree, path-filtered) and entity=`find_import` (cross-evaluation search by file path).
 
-These folders contain `PropertyReassignmentMessage` nodes (`NewValue`, `PreviousValue`, `FilePath`,
-`Line`) and `PropertyInitialAssignmentMessage` nodes (`NewValue`, `Source`, `FilePath`, `Line`).
-The viewer's `PropertyGraph` class builds a full dependency graph of property assignments. Each
-property name has its own sub-folder with chronological assignment entries.
+### B: Property Reassignment Tracking
+**Now exposed via:** `binlog_evaluation` entity=`reassignments` (chronological assignment history for a given property name within an evaluation).
 
-**Why it matters:** "Why does `$(Configuration)` equal `Release` when I expected `Debug`?" — this
-shows every place the property was set/overwritten, in order, with file paths and line numbers.
-This is the #1 debugging workflow in the structured log viewer.
+### C: Project Reference / Dependency Graph
+**Now exposed via:** `binlog_structure` entity=`project_references` (full dependency graph with incoming/outgoing references) and `binlog_performance` scope=`critical_path` (longest chain through the project reference graph).
 
-**Key types:**
-- `PropertyAssignmentMessage` — `NewValue`, `FilePath`, `Line`
-- `PropertyInitialAssignmentMessage` — `NewValue`, `Source`, `FilePath`, `Line`
-- `PropertyReassignmentMessage` — `NewValue`, `PreviousValue`, `FilePath`, `Line`
+### D: Target Dependency Graph
+**Now exposed via:** `binlog_structure` entity=`target_graph` (BeforeTargets, AfterTargets, DependsOnTargets relationships per evaluation, optionally focused on one target).
 
-### Proposed Tools
-
-| Tool | Description |
-|------|-------------|
-| `binlog_get_property_reassignments` | Given an evaluationIndex and property name, return all assignments/reassignments with file, line, old value, new value. |
-| `binlog_trace_property` | Higher-level: given a property name, find across all evaluations where it was set and overwritten. Returns a chronological trace per evaluation. |
+### E: Environment Variables
+**Now exposed via:** `binlog_metadata` entity=`environment` (all build environment variables with name-filter and pagination).
 
 ---
 
-## Category C: Project Reference / Dependency Graph (HIGH IMPACT)
-
-**Data source:** `ProjectReferenceGraph` (in `Analyzers/ProjectReferenceGraph.cs`)
-
-`ProjectReferenceGraph` is built by `BuildAnalyzer` during tree construction. It uses `Digraph`
-with vertices (projects) and edges (ProjectReference items from evaluations). It computes
-height/depth per vertex, detects cycles (circular references), and performs transitive reduction.
-This is a fully-featured project dependency graph.
-
-**Why it matters:** Understanding the build dependency order, finding the critical path, identifying
-which projects block others, and detecting circular references are essential for build optimization
-and CI pipeline tuning.
-
-**Key capabilities:**
-- `Graph.Vertices` — all projects as graph nodes
-- `vertex.Outgoing` / `vertex.Incoming` — project references (edges)
-- `vertex.Height` / `vertex.Depth` — distance from leaves / roots
-- Cycle detection built in
-- Transitive reduction computed
-
-### Proposed Tools
-
-| Tool | Description |
-|------|-------------|
-| `binlog_get_project_references` | Return the project dependency graph (or a subtree for a specific project). Include height, depth, and incoming/outgoing references. |
-| `binlog_get_critical_path` | Return the longest chain of project dependencies (the build's critical path for parallelism). |
-
----
-
-## Category D: Target Dependency Graph (MEDIUM-HIGH IMPACT)
-
-**Data source:** `TargetGraphManager`, `TargetGraph` (in `Analyzers/TargetGraph.cs`)
-
-`TargetGraphManager` parses preprocessed project XML to extract BeforeTargets, AfterTargets,
-and DependsOnTargets relationships. For any target, it computes:
-- Which targets have this as a BeforeTarget
-- Which targets have this as an AfterTarget
-- Which targets this depends on (DependsOnTargets)
-- Reverse: which targets depend on this one
-
-The `TargetGraph` is per-evaluation, not per-project-invocation, so it reflects the *declared*
-dependency structure rather than the runtime execution order.
-
-**Why it matters:** "Why does target X run?" or "What caused target Y to execute before Z?" —
-essential for understanding build flow and debugging target ordering issues.
-
-**Key types:**
-- `TargetNode` — `Name`, `BeforeTargets[]`, `AfterTargets[]`, `DependsOnTargets[]`
-- `TargetGraph` — `AllTargets`, `RootTargets`, `GetTarget(name)`
-
-### Proposed Tools
-
-| Tool | Description |
-|------|-------------|
-| `binlog_get_target_graph` | Given a project evaluation and target name, return its full dependency graph (BeforeTargets, AfterTargets, DependsOnTargets, and reverse relationships). |
-
----
-
-## Category E: Environment Variables (MEDIUM IMPACT)
-
-**Data source:** `Build.EnvironmentFolder`
-
-`Build.EnvironmentFolder` contains all environment variables as `Property` nodes. These come from
-`BuildStartedEventArgs.BuildEnvironment` and are populated during `Construction.BuildStarted()`.
-Additionally, `Construction.AddEnvironmentVariable()` adds variables used during evaluation.
-
-**Why it matters:** Environment variables like `PATH`, `VSINSTALLDIR`, `MSBUILDTERMINALLOGGER`,
-`NUGET_PACKAGES`, `DOTNET_ROOT` directly affect build behavior. Comparing environments between
-builds helps diagnose "works on my machine" problems. This is also useful for reproducing builds.
-
-### Proposed Tools
-
-| Tool | Description |
-|------|-------------|
-| `binlog_get_environment` | Return all environment variables from the build. Support name filter (substring match). |
+## Remaining Gaps
 
 ---
 
@@ -148,8 +52,8 @@ builds helps diagnose "works on my machine" problems. This is also useful for re
 
 `FileCopyMap` tracks all `CopyTask` operations, building a map of source→destination file copies
 with full project/target/task context. Each `FileData` node has `Incoming` and `Outgoing` lists
-of `FileCopyInfo` objects. Directories are tracked via `DirectoryData` hierarchy. This goes well
-beyond `binlog_double_writes` which only reports conflicts.
+of `FileCopyInfo` objects. Directories are tracked via `DirectoryData` hierarchy. Note that
+`binlog_artifacts` entity=`double_writes` already surfaces *conflicts*, but not the full copy map.
 
 **Why it matters:** Understanding which files are copied where, diagnosing output directory
 assembly conflicts, tracking file provenance, and verifying deployment correctness.
@@ -159,11 +63,13 @@ assembly conflicts, tracking file provenance, and verifying deployment correctne
 - `FileData` — `Name`, `FilePath`, `Incoming[]`, `Outgoing[]`
 - `DirectoryData` — `Name`, `Parent`, `Files[]`
 
-### Proposed Tools
+### Proposed Addition
 
-| Tool | Description |
-|------|-------------|
-| `binlog_get_file_copies` | Search for file copies by source or destination path. Return source, destination, project, target, task context. |
+Add `file_copies` to `binlog_artifacts` entity routing:
+
+| Entity | Description |
+|--------|-------------|
+| `file_copies` | Search for file copies by source or destination path substring. Return source, destination, project, target, task context. Paginated. |
 
 ---
 
@@ -185,11 +91,13 @@ optimize build performance. Also useful for diagnosing assembly version conflict
 - `TotalRARDuration` — total time spent in RAR across all projects
 - `UsedLocations` / `UnusedLocations` — search paths that produced results vs not
 
-### Proposed Tools
+### Proposed Addition
 
-| Tool | Description |
-|------|-------------|
-| `binlog_get_assembly_references` | For a project, return resolved assembly references with search path locations and Private metadata. Include used vs unused search paths and total RAR time. |
+Add `assembly_references` to `binlog_artifacts` entity routing:
+
+| Entity | Description |
+|--------|-------------|
+| `assembly_references` | Return resolved assembly references optionally filtered by project. Include used/unused search path locations and total RAR time. |
 
 ---
 
@@ -197,24 +105,26 @@ optimize build performance. Also useful for diagnosing assembly version conflict
 
 **Data source:** `Message` nodes throughout the build tree
 
-Currently errors and warnings have dedicated tools (`binlog_get_errors`, `binlog_get_diagnostics`),
-but regular build messages (High/Normal/Low importance) are only accessible via `binlog_search`
-with `$message`. There's no dedicated tool for browsing/filtering messages by importance level.
+Errors and warnings are surfaced through `binlog_diagnostics`, but regular build messages
+(High/Normal/Low importance) are only accessible via `binlog_search` with `$message`. There is no
+dedicated, filtered, paginated interface for browsing messages by importance level.
 
 **Why it matters:** Normal importance messages often contain critical diagnostic info (RAR results,
 NuGet restore details, SDK resolution). Low importance messages contain detailed traces. High
-importance messages are user-facing output.
+importance messages are user-facing output. All are invisible without a freeform DSL query.
 
 **Key types:**
 - `Message` — `Text`, `IsLowRelevance`
 - `TimedMessage` — `Timestamp`
 - `MessageWithLocation` — `FilePath`, `Line`
 
-### Proposed Tools
+### Proposed Addition
 
-| Tool | Description |
-|------|-------------|
-| `binlog_get_messages` | Filter messages by importance (High/Normal/Low), project, target, or text pattern. Paginated. |
+Extend `binlog_diagnostics` with a `messages` severity value:
+
+| Severity | Description |
+|----------|-------------|
+| `messages` | Return build messages filtered by importance (`high \| normal \| low`), project path, target name, or text pattern. Paginated. |
 
 ---
 
@@ -222,33 +132,36 @@ importance messages are user-facing output.
 
 **Data source:** `Project.TargetFramework`, `ProjectEvaluation.TargetFramework`
 
-Both `Project` and `ProjectEvaluation` have `TargetFramework` properties. Currently our tools
-show individual project invocations but don't aggregate by TFM or compare across TFMs.
+Both `Project` and `ProjectEvaluation` have `TargetFramework` properties. The existing
+`binlog_structure` entity=`projects` and `binlog_performance` scope=`projects` return individual
+invocations but do not aggregate or compare across TFMs for the same logical project.
 
 **Why it matters:** In multi-targeted builds (e.g., `net8.0;net472`), comparing build times,
-warnings, and behavior across TFMs surfaces TFM-specific issues. For example, a target that
-takes 5x longer on net472 than net8.0 indicates a potential problem.
+warnings, and behavior across TFMs surfaces TFM-specific issues. A target that takes 5× longer
+on `net472` than `net8.0` is a concrete, actionable finding.
 
-### Proposed Tools
+### Proposed Addition
 
-| Tool | Description |
-|------|-------------|
-| `binlog_compare_target_frameworks` | For a given project, compare build times, errors, warnings, and target execution across target frameworks. |
+Add `target_frameworks` to `binlog_structure` entity routing:
+
+| Entity | Description |
+|--------|-------------|
+| `target_frameworks` | For a given project path, list all TFM-specific invocations with per-TFM build time, error count, warning count, and top targets by duration. |
 
 ---
 
 ## Category J: Additional Prompts (MEDIUM IMPACT)
 
-Currently we have 2 prompts (`initial_build_analysis`, `compare_binlogs`). Based on the analysis
-capabilities available and common MSBuild investigation workflows:
+Currently we have 2 prompts (`initial_build_analysis`, `compare_binlogs`). All the underlying
+data for three more high-value workflows is now available through the new capability tools.
 
 ### Proposed Prompts
 
-| Prompt | Description |
-|--------|-------------|
-| `diagnose_build_failure` | Step-by-step workflow: check errors → trace to project/target/task → check imports → check property values → identify root cause |
-| `trace_property_value` | Workflow: find evaluations → get property assignments/reassignments → trace through import chain → explain final value and where it was set |
-| `optimize_build_performance` | Workflow: expensive projects/targets/tasks → timeline analysis → parallelism assessment → RAR costs → file copy overhead → recommendations |
+| Prompt | Workflow |
+|--------|----------|
+| `diagnose_build_failure` | Open → errors/warnings → trace to project/target/task → check imports → check property reassignments → identify root cause |
+| `trace_property_value` | Open → evaluation list → `build_properties` to find property name → `reassignments` for each eval → `imports` to trace through import chain → explain final value |
+| `optimize_build_performance` | Open → performance projects/targets/tasks → timeline → critical path → RAR costs (category G) → file copy overhead (category F) → recommendations |
 
 ---
 
@@ -266,38 +179,50 @@ capabilities available and common MSBuild investigation workflows:
 phases, and MIDL compilation is critical for build optimization. The CL task often dominates
 C++ build time.
 
-### Proposed Tools
+### Proposed Addition
 
-| Tool | Description |
-|------|-------------|
-| `binlog_get_cpp_analysis` | For C++ projects, return detailed compiler phase timings (frontend/backend), link times, and file-level compile times from CL/Link/Lib/MIDL tasks. |
+Add `cpp_analysis` to `binlog_artifacts` entity routing:
+
+| Entity | Description |
+|--------|-------------|
+| `cpp_analysis` | For C++ builds, return per-project CL frontend/backend times, linker phase breakdown, Lib time, and MultiToolTask batch analysis. |
 
 ---
 
 ## Summary
 
-| # | Category | Impact | Data Available | Status |
-|---|----------|--------|---------------|--------|
-| A | Import Chain | **HIGH** | `ProjectEvaluation.ImportsFolder`, `Import`, `NoImport` | Not exposed |
-| B | Property Reassignment | **HIGH** | `PropertyReassignmentFolder`, `PropertyAssignmentMessage` | Not exposed |
-| C | Project Dependency Graph | **HIGH** | `ProjectReferenceGraph`, `Digraph` | Not exposed |
-| D | Target Dependency Graph | **MED-HIGH** | `TargetGraphManager`, `TargetGraph` | Not exposed |
-| E | Environment Variables | **MEDIUM** | `Build.EnvironmentFolder` | Not exposed |
-| F | File Copy Tracking | **MEDIUM** | `FileCopyMap` | Not exposed |
-| G | Assembly References | **MEDIUM** | `ResolveAssemblyReferenceAnalyzer` | Not exposed |
-| H | Build Messages | **LOW-MED** | `Message` nodes in tree | Only via search |
-| I | Multi-TFM Comparison | **LOW-MED** | `Project.TargetFramework` | Not aggregated |
-| J | Additional Prompts | **MEDIUM** | All underlying tools exist | 2 of 5 prompts |
-| K | C++ Analysis | **NICHE** | `CppAnalyzer` | Not exposed |
+| # | Category | Impact | Data Source | Status |
+|---|----------|--------|-------------|--------|
+| A | Import Chain | HIGH | `ImportsFolder`, `Import`, `NoImport` | ✅ `binlog_evaluation` imports/find_import |
+| B | Property Reassignment | HIGH | `PropertyReassignmentFolder` | ✅ `binlog_evaluation` reassignments |
+| C | Project Dependency Graph | HIGH | `ProjectReferenceGraph` | ✅ `binlog_structure` project_references + `binlog_performance` critical_path |
+| D | Target Dependency Graph | MED-HIGH | `TargetGraphManager` | ✅ `binlog_structure` target_graph |
+| E | Environment Variables | MEDIUM | `Build.EnvironmentFolder` | ✅ `binlog_metadata` environment |
+| F | File Copy Tracking | MEDIUM | `FileCopyMap` | ❌ Not exposed |
+| G | Assembly References | MEDIUM | `ResolveAssemblyReferenceAnalyzer` | ❌ Not exposed |
+| H | Build Messages | LOW-MED | `Message` nodes | ⚠️ Only via `binlog_search` DSL |
+| I | Multi-TFM Comparison | LOW-MED | `Project.TargetFramework` | ❌ Not aggregated |
+| J | Additional Prompts | MEDIUM | All underlying tools exist | ⚠️ 2 of 5 prompts |
+| K | C++ Analysis | NICHE | `CppAnalyzer` | ❌ Not exposed |
 
 ### Recommended Implementation Order
 
-1. **Phase 1 (A+B):** Import Chain + Property Reassignment — covers the #1 MSBuild debugging workflow
-2. **Phase 2 (C+D):** Project + Target Dependency Graphs — covers build structure understanding
-3. **Phase 3 (E+F+G):** Environment + File Copies + Assembly References — covers build environment and I/O
-4. **Phase 4 (H+I):** Messages + Multi-TFM — covers remaining data access gaps
-5. **Phase 5 (J):** Additional Prompts — leverages all new tools
-6. **Phase 6 (K):** C++ Analysis — niche but valuable for C++ projects
+All remaining items fit within the existing 8-tool surface as new entity/scope/severity values —
+no new top-level tools are needed.
 
-**Total new tools proposed:** 16 tools + 3 prompts
-**Post-implementation total:** 54 tools + 5 prompts
+1. **Phase 1 (F+G):** Add `file_copies` and `assembly_references` to `binlog_artifacts` — covers
+   the remaining build I/O and dependency analysis gaps. Together they also unlock the
+   `optimize_build_performance` prompt.
+
+2. **Phase 2 (H):** Add `messages` severity to `binlog_diagnostics` — surfaces the last major
+   data category currently hidden behind DSL-only access.
+
+3. **Phase 3 (J):** Add 3 new prompts (`diagnose_build_failure`, `trace_property_value`,
+   `optimize_build_performance`) — leverages all capabilities now available.
+
+4. **Phase 4 (I):** Add `target_frameworks` to `binlog_structure` — useful for multi-targeted
+   solutions; lower priority since individual invocations are already accessible.
+
+5. **Phase 5 (K):** Add `cpp_analysis` to `binlog_artifacts` — niche but complete.
+
+**Total new entity/scope values proposed:** 5 additions across existing tools + 3 prompts

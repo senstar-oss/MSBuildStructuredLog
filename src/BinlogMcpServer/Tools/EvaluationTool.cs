@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class EvaluationTool
 {
     [McpServerTool, Description("Lists all project evaluations in the binlog. Evaluations represent MSBuild's property/item evaluation phase before targets run. Optionally filter by project file path. Results are paginated — use skip/maxResults to page through large builds.")]

@@ -7,7 +7,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class TargetsTool
 {
     [McpServerTool, Description("Lists all targets for a specific project (identified by tree index). Returns target name, success, skipped status, duration, parent target, and tree index. Results are paginated — use skip/maxResults to page through large target lists. By default, skipped targets are hidden.")]

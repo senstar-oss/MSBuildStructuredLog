@@ -7,7 +7,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class SearchTargetsTool
 {
     [McpServerTool, Description("Searches for all executions of a specific target across the entire build. Returns timing details with exclusive durations, sorted by inclusive duration descending.")]

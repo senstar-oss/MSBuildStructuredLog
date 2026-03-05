@@ -7,7 +7,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class TasksTool
 {
     [McpServerTool, Description("Lists all tasks in the build, optionally filtered by name. Returns task name, assembly, duration, source file, line number, and tree index. Results are paginated — use skip/maxResults to page through large builds.")]

@@ -6,7 +6,6 @@ using BinlogMcpServer.Helpers;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ExpensiveTargetsTool
 {
     [McpServerTool, Description("Lists the most expensive targets across all projects in the build, aggregated by target name. Returns execution count, skip count, total inclusive/exclusive duration. Useful for identifying build performance bottlenecks.")]

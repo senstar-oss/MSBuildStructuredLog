@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class DoubleWritesTool
 {
     [McpServerTool, Description("Detects files that were written to by multiple sources during the build (double writes). These can indicate build ordering issues. Results are paginated.")]

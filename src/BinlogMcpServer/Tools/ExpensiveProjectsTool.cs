@@ -6,7 +6,6 @@ using BinlogMcpServer.Helpers;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ExpensiveProjectsTool
 {
     [McpServerTool, Description("Lists the most expensive projects in the build by duration. Returns project name, file path, inclusive/exclusive duration, and target count. Exclusive duration subtracts cross-project MSBuild task time, showing actual work done in each project.")]

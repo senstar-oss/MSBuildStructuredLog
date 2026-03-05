@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ImportTool
 {
     [McpServerTool, Description("Returns the import tree for a specific project evaluation. Shows all MSBuild file imports (and failed imports) in flattened order. Use binlog_list_evaluations to find the evaluationIndex first.")]

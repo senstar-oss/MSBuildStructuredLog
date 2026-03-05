@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class PropertyReassignmentTool
 {
     [McpServerTool, Description("Gets property reassignment history for a specific project evaluation. Shows how a property's value changed during evaluation. If propertyName is null, returns a summary of all reassigned properties. Use binlog_list_evaluations to find the evaluationIndex first.")]

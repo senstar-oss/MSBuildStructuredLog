@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class TargetGraphTool
 {
     [McpServerTool, Description("Returns target dependency relationships for a project evaluation. If targetName is provided, shows that target's BeforeTargets, AfterTargets, DependsOnTargets, and reverse relationships. If targetName is null, lists all targets and root targets.")]

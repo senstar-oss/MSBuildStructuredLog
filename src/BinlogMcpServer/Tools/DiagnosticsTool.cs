@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class DiagnosticsTool
 {
     [McpServerTool, Description("Returns unified build diagnostics (errors and/or warnings) with filtering options. Supports filtering by severity, project, diagnostic code, and result limiting.")]

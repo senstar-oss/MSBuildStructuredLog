@@ -9,7 +9,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class PropertiesTool
 {
     [McpServerTool, Description("Lists all MSBuild properties found in the binlog from project evaluations and project start events. Optionally filtered by property name. Results are paginated.")]

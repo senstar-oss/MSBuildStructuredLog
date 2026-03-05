@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class OpenBinlogTool
 {
     [McpServerTool, Description("Opens and analyzes a binlog file. Returns a summary of the build including success/failure, duration, MSBuild version, project count, error count, and warning count. The binlog is cached for subsequent queries.")]

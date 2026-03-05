@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ErrorsAndWarningsTool
 {
     [McpServerTool, Description("Returns all build errors from the binlog with file, line, column, code, message, and project file information. Results are paginated.")]

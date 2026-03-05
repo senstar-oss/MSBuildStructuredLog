@@ -7,7 +7,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ProjectTargetTimesTool
 {
     [McpServerTool, Description("Gets detailed timing breakdown for all targets in a specific project. Returns each target's inclusive and exclusive duration, success/skip status, and task count. Useful for understanding where time is spent within a single project. Results are paginated — use skip/maxResults to page through. Use sortBy to order by inclusive or exclusive duration.")]

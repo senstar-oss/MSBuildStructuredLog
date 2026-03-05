@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class CompilerInvocationsTool
 {
     [McpServerTool, Description("Lists all C#/VB/F# compiler invocations from the build, including the project file, language, and full command-line arguments. Results are paginated.")]

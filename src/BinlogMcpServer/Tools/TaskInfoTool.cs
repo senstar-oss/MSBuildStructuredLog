@@ -7,7 +7,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class TaskInfoTool
 {
     [McpServerTool, Description("Returns detailed information about a specific task, including parameters, output items, and messages.")]

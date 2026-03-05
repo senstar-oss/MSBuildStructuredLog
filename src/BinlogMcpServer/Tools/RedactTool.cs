@@ -6,7 +6,6 @@ using StructuredLogger.Utils;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class RedactTool
 {
     [McpServerTool, Description("Redacts secrets and sensitive data from a binlog file. Produces a new redacted binlog. Supports auto-detection of common secret patterns and username redaction.")]

@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class SourceFileTool
 {
     [McpServerTool, Description("Retrieves the content of a source file embedded in the binlog archive. Use binlog_list_source_files to discover available files first.")]

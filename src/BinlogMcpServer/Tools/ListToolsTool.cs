@@ -6,7 +6,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ListToolsTool
 {
     [McpServerTool, Description("Lists external tools and executables invoked during the build (e.g., compilers, code generators). Includes MSBuild version and git commit if available.")]

@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class EnvironmentTool
 {
     [McpServerTool, Description("Returns the environment variables captured in the binlog. These are the environment variables that were set when the build started.")]

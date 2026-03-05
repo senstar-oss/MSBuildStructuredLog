@@ -7,7 +7,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class TargetInfoTool
 {
     [McpServerTool, Description("Returns detailed information about a specific target within a project, including children summary and messages.")]

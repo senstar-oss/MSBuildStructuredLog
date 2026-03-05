@@ -6,7 +6,6 @@ using BinlogMcpServer.Helpers;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ProjectBuildTimeTool
 {
     [McpServerTool, Description("Gets detailed build time information for a specific project identified by its tree index. Returns inclusive duration, exclusive duration (subtracting cross-project MSBuild calls), and target count.")]

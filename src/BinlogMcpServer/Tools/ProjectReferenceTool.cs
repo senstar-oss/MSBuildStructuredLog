@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ProjectReferenceTool
 {
     [McpServerTool, Description("Returns the project dependency graph from the binlog. Shows which projects reference which other projects, with height/depth in the graph and direct references.")]

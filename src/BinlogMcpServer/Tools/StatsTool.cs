@@ -6,7 +6,6 @@ using BinlogStatsModel = BinlogMcpServer.Models.BinlogStats;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class StatsTool
 {
     [McpServerTool, Description("Returns binlog file statistics including file size, record count, record type breakdown, string count, blob count, and size information.")]

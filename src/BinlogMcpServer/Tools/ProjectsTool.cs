@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ProjectsTool
 {
     [McpServerTool, Description("Lists all projects in the build with their name, file path, success status, duration, entry targets, and tree index for further navigation. Results are paginated — use skip/maxResults to page through large builds. Use uniqueOnly=true to deduplicate by project file path (keeps longest-running invocation).")]

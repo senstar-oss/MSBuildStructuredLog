@@ -6,7 +6,6 @@ using ModelContextProtocol.Server;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class TimelineTool
 {
     [McpServerTool, Description("Returns the parallel build timeline showing which targets/tasks executed on which MSBuild nodes and when. Useful for understanding build parallelism and identifying bottlenecks. Use nodeIdFilter to focus on a specific node lane. Use typeFilter to show only 'Project', 'Target', or 'Task' entries.")]

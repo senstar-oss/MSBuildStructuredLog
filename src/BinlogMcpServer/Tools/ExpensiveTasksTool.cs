@@ -6,7 +6,6 @@ using Task = Microsoft.Build.Logging.StructuredLogger.Task;
 
 namespace BinlogMcpServer.Tools;
 
-[McpServerToolType]
 public static class ExpensiveTasksTool
 {
     [McpServerTool, Description("Lists the most expensive tasks across all projects in the build, aggregated by task name. Returns execution count, total/average/min/max duration. Useful for identifying slow tasks that impact build performance.")]

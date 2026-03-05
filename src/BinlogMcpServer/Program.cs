@@ -18,6 +18,15 @@ Log.Logger = new LoggerConfiguration()
         fileSizeLimitBytes: 10 * 1024 * 1024)
     .CreateLogger();
 
+var version = typeof(BinlogSessionManager).Assembly
+    .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+    .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+    .FirstOrDefault()?.InformationalVersion
+    ?? typeof(BinlogSessionManager).Assembly.GetName().Version?.ToString()
+    ?? "unknown";
+
+Log.Information("BinlogMcpServer starting — version {Version}", version);
+
 try
 {
     var builder = Host.CreateApplicationBuilder(args);
