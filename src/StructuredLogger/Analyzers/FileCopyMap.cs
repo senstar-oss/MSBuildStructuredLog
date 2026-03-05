@@ -201,6 +201,16 @@ namespace Microsoft.Build.Logging.StructuredLogger
             }
         }
 
+        public IEnumerable<FileData> GetAllFiles()
+        {
+            lock (directories)
+            {
+                foreach (var dir in directories.Values)
+                    foreach (var file in dir.Files)
+                        yield return file;
+            }
+        }
+
         public bool TryGetResults(NodeQueryMatcher matcher, IList<SearchResult> resultSet, int maxResults)
         {
             if (!string.Equals(matcher.TypeKeyword, "copy", StringComparison.OrdinalIgnoreCase))

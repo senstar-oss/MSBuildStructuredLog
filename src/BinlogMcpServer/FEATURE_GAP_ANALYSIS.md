@@ -17,7 +17,7 @@ The 8 tools and their routing keys:
 | `binlog_diagnostics` | `severity` | `all \| errors \| warnings` |
 | `binlog_evaluation` | `entity` | `list \| properties_global \| properties \| items \| imports \| find_import \| build_properties \| reassignments` |
 | `binlog_performance` | `scope` | `projects \| targets \| tasks \| analyzers \| task_analyzers \| timeline \| critical_path \| project_build_time \| project_target_times \| target_executions` |
-| `binlog_artifacts` | `entity` | `compiler_invocations \| nuget \| tools \| source_files \| source_file \| double_writes` |
+| `binlog_artifacts` | `entity` | `compiler_invocations \| nuget \| tools \| source_files \| source_file \| double_writes \| file_copies \| assembly_references` |
 | `binlog_metadata` | `entity` | `stats \| environment` |
 | `binlog_search` | `query` | MSBuild structured log viewer DSL |
 
@@ -40,64 +40,15 @@ The 8 tools and their routing keys:
 ### E: Environment Variables
 **Now exposed via:** `binlog_metadata` entity=`environment` (all build environment variables with name-filter and pagination).
 
+### F: File Copy Tracking
+**Now exposed via:** `binlog_artifacts` entity=`file_copies` (all Copy task operations filtered by source or destination path, paginated).
+
+### G: Assembly Reference Resolution
+**Now exposed via:** `binlog_artifacts` entity=`assembly_references` (RAR duration, used/unused search paths, resolved assembly list with optional project filter).
+
 ---
 
 ## Remaining Gaps
-
----
-
-## Category F: File Copy Tracking (MEDIUM IMPACT)
-
-**Data source:** `FileCopyMap` (in `Analyzers/FileCopyMap.cs`)
-
-`FileCopyMap` tracks all `CopyTask` operations, building a map of source→destination file copies
-with full project/target/task context. Each `FileData` node has `Incoming` and `Outgoing` lists
-of `FileCopyInfo` objects. Directories are tracked via `DirectoryData` hierarchy. Note that
-`binlog_artifacts` entity=`double_writes` already surfaces *conflicts*, but not the full copy map.
-
-**Why it matters:** Understanding which files are copied where, diagnosing output directory
-assembly conflicts, tracking file provenance, and verifying deployment correctness.
-
-**Key types:**
-- `FileCopyInfo` — `FileCopyOperation`, `Task`, `Target`, `Project`
-- `FileData` — `Name`, `FilePath`, `Incoming[]`, `Outgoing[]`
-- `DirectoryData` — `Name`, `Parent`, `Files[]`
-
-### Proposed Addition
-
-Add `file_copies` to `binlog_artifacts` entity routing:
-
-| Entity | Description |
-|--------|-------------|
-| `file_copies` | Search for file copies by source or destination path substring. Return source, destination, project, target, task context. Paginated. |
-
----
-
-## Category G: Assembly Reference Resolution (MEDIUM IMPACT)
-
-**Data source:** `ResolveAssemblyReferenceAnalyzer` (in `Analyzers/ResolveAssemblyReferenceAnalyzer.cs`)
-
-`ResolveAssemblyReferenceAnalyzer` tracks RAR (ResolveAssemblyReference) task execution, including:
-- Resolved file paths for each assembly reference
-- Search path locations (used vs unused)
-- Private metadata on references
-- Total RAR duration across all invocations
-
-**Why it matters:** RAR is often one of the slowest tasks in large .NET builds. Understanding
-which assemblies are resolved from where, and which search paths are unused (wasted I/O), helps
-optimize build performance. Also useful for diagnosing assembly version conflicts.
-
-**Key properties:**
-- `TotalRARDuration` — total time spent in RAR across all projects
-- `UsedLocations` / `UnusedLocations` — search paths that produced results vs not
-
-### Proposed Addition
-
-Add `assembly_references` to `binlog_artifacts` entity routing:
-
-| Entity | Description |
-|--------|-------------|
-| `assembly_references` | Return resolved assembly references optionally filtered by project. Include used/unused search path locations and total RAR time. |
 
 ---
 
@@ -198,8 +149,8 @@ Add `cpp_analysis` to `binlog_artifacts` entity routing:
 | C | Project Dependency Graph | HIGH | `ProjectReferenceGraph` | ✅ `binlog_structure` project_references + `binlog_performance` critical_path |
 | D | Target Dependency Graph | MED-HIGH | `TargetGraphManager` | ✅ `binlog_structure` target_graph |
 | E | Environment Variables | MEDIUM | `Build.EnvironmentFolder` | ✅ `binlog_metadata` environment |
-| F | File Copy Tracking | MEDIUM | `FileCopyMap` | ❌ Not exposed |
-| G | Assembly References | MEDIUM | `ResolveAssemblyReferenceAnalyzer` | ❌ Not exposed |
+| F | File Copy Tracking | MEDIUM | `FileCopyMap` | ✅ `binlog_artifacts` entity=file_copies |
+| G | Assembly References | MEDIUM | `ResolveAssemblyReferenceAnalyzer` | ✅ `binlog_artifacts` entity=assembly_references |
 | H | Build Messages | LOW-MED | `Message` nodes | ⚠️ Only via `binlog_search` DSL |
 | I | Multi-TFM Comparison | LOW-MED | `Project.TargetFramework` | ❌ Not aggregated |
 | J | Additional Prompts | MEDIUM | All underlying tools exist | ⚠️ 2 of 5 prompts |
@@ -210,9 +161,8 @@ Add `cpp_analysis` to `binlog_artifacts` entity routing:
 All remaining items fit within the existing 8-tool surface as new entity/scope/severity values —
 no new top-level tools are needed.
 
-1. **Phase 1 (F+G):** Add `file_copies` and `assembly_references` to `binlog_artifacts` — covers
-   the remaining build I/O and dependency analysis gaps. Together they also unlock the
-   `optimize_build_performance` prompt.
+1. **Phase 1 (F+G):** ✅ Complete — `file_copies` and `assembly_references` added to `binlog_artifacts`.
+   Together they also unlock the `optimize_build_performance` prompt.
 
 2. **Phase 2 (H):** Add `messages` severity to `binlog_diagnostics` — surfaces the last major
    data category currently hidden behind DSL-only access.

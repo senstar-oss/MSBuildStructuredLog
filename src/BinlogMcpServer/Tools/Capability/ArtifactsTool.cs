@@ -29,16 +29,23 @@ public static class ArtifactsTool
 
           double_writes        — Detects destination files written by more than one source during the build, which can indicate ordering bugs.
                                  Optional: pathFilter (destination path substring), maxResults, skip.
+
+          file_copies          — All file copy operations (source → destination) tracked during the build.
+                                 Optional: pathFilter (string matched against source OR destination path), maxResults, skip.
+
+          assembly_references  — Resolved assembly references from all ResolveAssemblyReference (RAR) tasks.
+                                 Includes total RAR duration, used/unused search path locations, and per-reference data.
+                                 Optional: projectFilter (project path substring), maxResults, skip.
         """)]
     public static string binlog_artifacts(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
-        [Description("Entity to query: 'compiler_invocations' | 'nuget' | 'tools' | 'source_files' | 'source_file' | 'double_writes'")] string entity,
-        [Description("Project path substring filter (compiler_invocations)")] string? projectFilter = null,
+        [Description("Entity to query: 'compiler_invocations' | 'nuget' | 'tools' | 'source_files' | 'source_file' | 'double_writes' | 'file_copies' | 'assembly_references'")] string entity,
+        [Description("Project path substring filter (compiler_invocations, assembly_references)")] string? projectFilter = null,
         [Description("Language filter for compiler invocations: 'C#' | 'VB' | 'F#'")] string? language = null,
         [Description("Name/path substring filter (nuget, source_files)")] string? nameFilter = null,
         [Description("Path of the embedded source file to retrieve (source_file)")] string? filePath = null,
-        [Description("Destination path substring filter (double_writes)")] string? pathFilter = null,
+        [Description("Destination path substring filter (double_writes, file_copies)")] string? pathFilter = null,
         [Description("Maximum number of results to return")] int maxResults = 200,
         [Description("Number of results to skip for pagination")] int skip = 0)
     {
@@ -49,8 +56,10 @@ public static class ArtifactsTool
             "tools"        => ListToolsTool.binlog_list_tools(sessions, path),
             "source_files" => SourceFileTool.binlog_list_source_files(sessions, path, nameFilter, maxResults, skip),
             "source_file"  => SourceFileTool.binlog_get_source_file(sessions, path, RequireString(filePath, "filePath", "source_file")),
-            "double_writes" => DoubleWritesTool.binlog_double_writes(sessions, path, pathFilter, maxResults, skip),
-            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: compiler_invocations, nuget, tools, source_files, source_file, double_writes\"}}"
+            "double_writes"         => DoubleWritesTool.binlog_double_writes(sessions, path, pathFilter, maxResults, skip),
+            "file_copies"           => FileCopyTool.binlog_file_copies(sessions, path, pathFilter, maxResults, skip),
+            "assembly_references"   => AssemblyReferencesTool.binlog_assembly_references(sessions, path, projectFilter, maxResults, skip),
+            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: compiler_invocations, nuget, tools, source_files, source_file, double_writes, file_copies, assembly_references\"}}"
         };
     }
 

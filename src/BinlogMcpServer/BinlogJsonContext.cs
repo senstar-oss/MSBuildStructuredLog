@@ -90,6 +90,10 @@ namespace BinlogMcpServer;
 [JsonSerializable(typeof(TargetGraphSummary))]
 [JsonSerializable(typeof(EnvironmentResult))]
 [JsonSerializable(typeof(EnvironmentVariable))]
+[JsonSerializable(typeof(FileCopyResult))]
+[JsonSerializable(typeof(FileCopyEntry[]))]
+[JsonSerializable(typeof(AssemblyReferencesResult))]
+[JsonSerializable(typeof(ResolvedAssemblyEntry[]))]
 public partial class BinlogJsonContext : JsonSerializerContext
 {
 }

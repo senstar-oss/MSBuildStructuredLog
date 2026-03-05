@@ -254,3 +254,19 @@ public record EnvironmentResult(
     int TotalCount, int Count, bool Truncated,
     EnvironmentVariable[] Variables);
 public record EnvironmentVariable(string? Name, string? Value);
+
+// FileCopyTool — binlog_artifacts entity=file_copies
+public record FileCopyResult(int TotalCount, int Count, bool Truncated, FileCopyEntry[] Copies);
+public record FileCopyEntry(string Source, string Destination, bool Copied, string? Project, string? Target, string? Task);
+
+// AssemblyReferencesTool — binlog_artifacts entity=assembly_references
+public record AssemblyReferencesResult(
+    string TotalRARDuration,
+    int RARTaskCount,
+    string[] UsedSearchPaths,
+    string[] UnusedSearchPaths,
+    int TotalCount,
+    int Count,
+    bool Truncated,
+    ResolvedAssemblyEntry[] References);
+public record ResolvedAssemblyEntry(string Name, string? ResolvedPath, string? ProjectFile);
