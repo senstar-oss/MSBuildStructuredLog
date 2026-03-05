@@ -36,11 +36,14 @@ public static class ArtifactsTool
           assembly_references  — Resolved assembly references from all ResolveAssemblyReference (RAR) tasks.
                                  Includes total RAR duration, used/unused search path locations, and per-reference data.
                                  Optional: projectFilter (project path substring), maxResults, skip.
+
+          cpp_analysis         — For C++ builds, returns per-task CL/Link/Lib timing summary. Requires /Bt+ and /TIME flags for per-file detail.
+                                 Optional: projectFilter (project path substring).
         """)]
     public static string binlog_artifacts(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
-        [Description("Entity to query: 'compiler_invocations' | 'nuget' | 'tools' | 'source_files' | 'source_file' | 'double_writes' | 'file_copies' | 'assembly_references'")] string entity,
+        [Description("Entity to query: 'compiler_invocations' | 'nuget' | 'tools' | 'source_files' | 'source_file' | 'double_writes' | 'file_copies' | 'assembly_references' | 'cpp_analysis'")] string entity,
         [Description("Project path substring filter (compiler_invocations, assembly_references)")] string? projectFilter = null,
         [Description("Language filter for compiler invocations: 'C#' | 'VB' | 'F#'")] string? language = null,
         [Description("Name/path substring filter (nuget, source_files)")] string? nameFilter = null,
@@ -59,7 +62,8 @@ public static class ArtifactsTool
             "double_writes"         => DoubleWritesTool.binlog_double_writes(sessions, path, pathFilter, maxResults, skip),
             "file_copies"           => FileCopyTool.binlog_file_copies(sessions, path, pathFilter, maxResults, skip),
             "assembly_references"   => AssemblyReferencesTool.binlog_assembly_references(sessions, path, projectFilter, maxResults, skip),
-            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: compiler_invocations, nuget, tools, source_files, source_file, double_writes, file_copies, assembly_references\"}}"
+            "cpp_analysis"          => CppAnalysisTool.binlog_cpp_analysis(sessions, path, projectFilter),
+            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: compiler_invocations, nuget, tools, source_files, source_file, double_writes, file_copies, assembly_references, cpp_analysis\"}}"
         };
     }
 

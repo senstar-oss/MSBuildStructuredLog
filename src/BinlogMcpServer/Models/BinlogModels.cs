@@ -270,3 +270,32 @@ public record AssemblyReferencesResult(
     bool Truncated,
     ResolvedAssemblyEntry[] References);
 public record ResolvedAssemblyEntry(string Name, string? ResolvedPath, string? ProjectFile);
+
+// TargetFrameworksTool — binlog_structure entity=target_frameworks
+public record TargetFrameworksResult(int ProjectCount, TargetFrameworkProject[] Projects);
+public record TargetFrameworkProject(string? ProjectFile, int TfmCount, TargetFrameworkInvocation[] Invocations);
+public record TargetFrameworkInvocation(string? TargetFramework, string? Duration, int ErrorCount, int WarningCount, int Index);
+
+// MessagesTool — binlog_diagnostics severity=messages
+public record MessageListResult(int TotalCount, int Count, bool Truncated, MessageEntry[] Messages);
+public record MessageEntry(
+    string Text,
+    string Importance,
+    string? ProjectFile,
+    string? TargetName,
+    string? FilePath,
+    int? LineNumber,
+    string? Timestamp);
+
+// CppAnalysisTool — binlog_artifacts entity=cpp_analysis
+public record CppAnalysisResult(
+    bool HasCppProjects,
+    string TotalCLDuration,
+    string TotalLinkDuration,
+    string TotalLibDuration,
+    bool PerFileTimingAvailable,
+    string? PerFileTimingHint,
+    int CppFileCount,
+    CppTaskSummary[] Tasks);
+public record CppTaskSummary(string TaskType, string? ProjectFile, string? Duration, int FileCount, CppFileEntry[]? TopFiles);
+public record CppFileEntry(string FileName, string Duration);

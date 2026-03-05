@@ -94,6 +94,14 @@ namespace BinlogMcpServer;
 [JsonSerializable(typeof(FileCopyEntry[]))]
 [JsonSerializable(typeof(AssemblyReferencesResult))]
 [JsonSerializable(typeof(ResolvedAssemblyEntry[]))]
+[JsonSerializable(typeof(TargetFrameworksResult))]
+[JsonSerializable(typeof(TargetFrameworkProject))]
+[JsonSerializable(typeof(TargetFrameworkInvocation))]
+[JsonSerializable(typeof(CppAnalysisResult))]
+[JsonSerializable(typeof(CppTaskSummary))]
+[JsonSerializable(typeof(CppFileEntry))]
+[JsonSerializable(typeof(MessageListResult))]
+[JsonSerializable(typeof(MessageEntry))]
 public partial class BinlogJsonContext : JsonSerializerContext
 {
 }

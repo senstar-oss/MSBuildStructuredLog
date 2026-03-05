@@ -42,12 +42,15 @@ public static class StructureTool
           tasks_in_target   — List all tasks within a specific target.
                               Required: nodeIndex (the target's tree index).
 
+          target_frameworks — Lists all multi-targeted project invocations grouped by project file. Shows per-TFM build time, error count, and warning count.
+                              Optional: nameFilter (project path substring). Only returns projects with multiple TFM invocations unless nameFilter is set.
+
         Note: for performance data (expensive projects/targets/tasks, timeline, critical path, per-target timing), use binlog_performance.
         """)]
     public static string binlog_structure(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
-        [Description("Entity to query: 'projects' | 'targets' | 'tasks' | 'tree' | 'project_references' | 'target_graph' | 'target_info' | 'task_info' | 'tasks_in_target'")] string entity,
+        [Description("Entity to query: 'projects' | 'targets' | 'tasks' | 'tree' | 'project_references' | 'target_graph' | 'target_info' | 'task_info' | 'tasks_in_target' | 'target_frameworks'")] string entity,
         [Description("Name/path substring filter (projects, targets, tasks, project_target_times)")] string? nameFilter = null,
         [Description("Project name/path substring filter (tasks)")] string? projectFilter = null,
         [Description("Tree index of the project node — use 'projects' first to discover (targets, target_info, project_target_times)")] int? projectIndex = null,
@@ -73,7 +76,8 @@ public static class StructureTool
             "target_info"    => TargetInfoTool.binlog_get_target_info(sessions, path, RequireInt(projectIndex, "projectIndex", "target_info"), RequireInt(targetIndex, "targetIndex", "target_info")),
             "task_info"         => TaskInfoTool.binlog_get_task_info(sessions, path, RequireInt(nodeIndex, "nodeIndex", "task_info")),
             "tasks_in_target"   => TaskInfoTool.binlog_list_tasks_in_target(sessions, path, RequireInt(nodeIndex, "nodeIndex", "tasks_in_target")),
-            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: projects, targets, tasks, tree, project_references, target_graph, target_info, task_info, tasks_in_target\"}}"
+            "target_frameworks" => TargetFrameworksTool.binlog_target_frameworks(sessions, path, nameFilter),
+            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: projects, targets, tasks, tree, project_references, target_graph, target_info, task_info, tasks_in_target, target_frameworks\"}}"
         };
     }
 
