@@ -62,6 +62,7 @@ public record SourceFileListResult(int TotalCount, int Count, bool Truncated, st
 
 // StatsTool
 public record BinlogStats(
+    string? ServerVersion,
     long FileSize, long FileSizeKB, long UncompressedStreamSize,
     long RecordCount, long StringCount, long StringTotalSize, long StringLargest,
     long BlobCount, long BlobTotalSize, long BlobLargest,

@@ -23,7 +23,8 @@ public static class DiagnosticsTool
 
         int totalErrors = 0;
         int totalWarnings = 0;
-        var filtered = new List<UnifiedDiagnosticInfo>();
+        var filteredErrors = new List<UnifiedDiagnosticInfo>();
+        var filteredWarnings = new List<UnifiedDiagnosticInfo>();
 
         foreach (var d in allDiagnostics)
         {
@@ -48,26 +49,31 @@ public static class DiagnosticsTool
                 continue;
             }
 
-            if (filtered.Count < maxResults)
-            {
-                filtered.Add(new UnifiedDiagnosticInfo(
-                    Severity: isError ? "error" : "warning",
-                    Code: d.Code,
-                    File: d.File,
-                    LineNumber: d.LineNumber,
-                    ColumnNumber: d.ColumnNumber,
-                    Message: d.Text,
-                    ProjectFile: d.ProjectFile
-                ));
-            }
+            var entry = new UnifiedDiagnosticInfo(
+                Severity: isError ? "error" : "warning",
+                Code: d.Code,
+                File: d.File,
+                LineNumber: d.LineNumber,
+                ColumnNumber: d.ColumnNumber,
+                Message: d.Text,
+                ProjectFile: d.ProjectFile
+            );
+
+            if (isError) filteredErrors.Add(entry);
+            else filteredWarnings.Add(entry);
         }
+
+        // Errors first, then warnings — ensures LLM consumers see the most important items immediately
+        var combined = filteredErrors.Concat(filteredWarnings).ToArray();
+        var returned = combined.Take(maxResults).ToArray();
+        int totalFiltered = filteredErrors.Count + filteredWarnings.Count;
 
         return JsonHelper.Serialize(new UnifiedDiagnosticsResult(
             TotalErrors: totalErrors,
             TotalWarnings: totalWarnings,
-            ReturnedCount: filtered.Count,
-            Truncated: (totalErrors + totalWarnings) > filtered.Count,
-            Diagnostics: filtered.ToArray()
+            ReturnedCount: returned.Length,
+            Truncated: totalFiltered > returned.Length,
+            Diagnostics: returned
         ));
     }
 }

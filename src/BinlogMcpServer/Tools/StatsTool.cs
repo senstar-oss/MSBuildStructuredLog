@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using BinlogMcpServer.Models;
 using Microsoft.Build.Logging.StructuredLogger;
 using ModelContextProtocol.Server;
@@ -21,7 +22,13 @@ public static class StatsTool
 
         var stats = Microsoft.Build.Logging.StructuredLogger.BinlogStats.Calculate(fullPath);
 
+        var serverVersion = typeof(StatsTool).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion
+            ?? typeof(StatsTool).Assembly.GetName().Version?.ToString();
+
         return JsonHelper.Serialize(new BinlogStatsModel(
+            ServerVersion: serverVersion,
             FileSize: stats.FileSize,
             FileSizeKB: stats.FileSize / 1024,
             UncompressedStreamSize: stats.UncompressedStreamSize,
