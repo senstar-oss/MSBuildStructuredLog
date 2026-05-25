@@ -102,6 +102,8 @@ namespace BinlogMcpServer;
 [JsonSerializable(typeof(CppFileEntry))]
 [JsonSerializable(typeof(MessageListResult))]
 [JsonSerializable(typeof(MessageEntry))]
+[JsonSerializable(typeof(FindPropertyResult))]
+[JsonSerializable(typeof(FindPropertyMatch))]
 public partial class BinlogJsonContext : JsonSerializerContext
 {
 }

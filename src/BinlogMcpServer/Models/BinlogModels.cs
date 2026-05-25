@@ -300,3 +300,7 @@ public record CppAnalysisResult(
     CppTaskSummary[] Tasks);
 public record CppTaskSummary(string TaskType, string? ProjectFile, string? Duration, int FileCount, CppFileEntry[]? TopFiles);
 public record CppFileEntry(string FileName, string Duration);
+
+// FindPropertyTool — binlog_evaluation entity=find_property
+public record FindPropertyResult(string PropertyName, int Count, FindPropertyMatch[] Results);
+public record FindPropertyMatch(int EvaluationIndex, string? ProjectFile, string? TargetFramework, string Value);

@@ -100,7 +100,8 @@ public static class EvaluationTool
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
         [Description("The tree Index of the ProjectEvaluation node (obtained from binlog_list_evaluations)")] int evaluationIndex,
-        [Description("Optional comma-separated list of property names to retrieve (case-insensitive). If empty or null, returns all properties.")] string? propertyNames = null)
+        [Description("Optional comma-separated list of exact property names to retrieve (case-insensitive). Takes precedence over nameFilter.")] string? propertyNames = null,
+        [Description("Optional substring filter on property name (case-insensitive). Ignored when propertyNames is set.")] string? nameFilter = null)
     {
         var build = sessions.OpenBuild(path);
         var node = build.FindDescendant(evaluationIndex);
@@ -124,6 +125,12 @@ public static class EvaluationTool
                 .Where(kvp => names.Contains(kvp.Key))
                 .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
         }
+        else if (!string.IsNullOrWhiteSpace(nameFilter))
+        {
+            result = allProperties
+                .Where(kvp => kvp.Key.Contains(nameFilter, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+        }
         else
         {
             result = allProperties;
@@ -135,6 +142,33 @@ public static class EvaluationTool
             Count: result.Count,
             Properties: result
         ));
+    }
+
+    [McpServerTool, Description("Searches for a named MSBuild property across all project evaluations. Returns the final value of the property in each evaluation that has it.")]
+    public static string binlog_find_property(
+        BinlogSessionManager sessions,
+        [Description("Path to the .binlog file")] string path,
+        [Description("Property name to search for (exact match, case-insensitive)")] string propertyName,
+        [Description("Optional substring filter on project file path")] string? projectFilter = null,
+        [Description("Maximum number of results to return (default: 100)")] int maxResults = 100)
+    {
+        var data = sessions.GetData(path);
+
+        var matches = data.EvaluationsByPath
+            .SelectMany(kvp => kvp.Value)
+            .Where(eval => string.IsNullOrEmpty(projectFilter) ||
+                (eval.ProjectFile?.Contains(projectFilter, StringComparison.OrdinalIgnoreCase) == true))
+            .Select(eval =>
+            {
+                var props = eval.GetProperties();
+                if (!props.TryGetValue(propertyName, out var value)) return null;
+                return new FindPropertyMatch(eval.Index, eval.ProjectFile, eval.TargetFramework, value);
+            })
+            .Where(r => r != null)
+            .Take(maxResults)
+            .ToArray();
+
+        return JsonHelper.Serialize(new FindPropertyResult(propertyName, matches.Length, matches!));
     }
 
     [McpServerTool, Description("Gets items from a specific project evaluation grouped by item type (e.g. Compile, PackageReference, ProjectReference). Each item includes its item spec (identity) and metadata. Optionally filter by item type names. Use binlog_list_evaluations to find the evaluationIndex first.")]

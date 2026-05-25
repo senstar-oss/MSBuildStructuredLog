@@ -16,22 +16,37 @@ public static class SearchTool
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
         [Description("Search query string. Examples: '$error', '$task Csc', 'under($target Build) $message', '$time $task', 'name=Configuration'")] string query,
-        [Description("Maximum number of results to return (default: 200)")] int maxResults = 200)
+        [Description("Maximum number of results to return (default: 200)")] int maxResults = 200,
+        [Description("Optional project file path substring filter applied after search (case-insensitive). Tip: the DSL also supports project() syntax, e.g. 'project(foo.vcxproj) $error'.")] string? projectFilter = null)
     {
         var build = sessions.OpenBuild(path);
+
+        // When projectFilter is active we fetch more results internally before post-filtering
+        int searchLimit = string.IsNullOrEmpty(projectFilter) ? maxResults : Math.Min(maxResults * 20, 10000);
 
         var search = new Search(
             new[] { build },
             build.StringTable.Instances,
-            maxResults,
+            searchLimit,
             markResultsInTree: false);
 
         var results = search.FindNodes(query, CancellationToken.None);
         var resultList = results.ToList();
 
-        var output = resultList.Select(r => new SearchResultEntry(
+        IEnumerable<StructuredLogViewer.SearchResult> filtered = resultList;
+        if (!string.IsNullOrEmpty(projectFilter))
+        {
+            filtered = filtered.Where(r =>
+            {
+                var proj = r.Node?.GetNearestParent<Project>();
+                return proj?.ProjectFile?.Contains(projectFilter, StringComparison.OrdinalIgnoreCase) == true
+                    || (r.Node is Project p && p.ProjectFile?.Contains(projectFilter, StringComparison.OrdinalIgnoreCase) == true);
+            });
+        }
+
+        var output = filtered.Take(maxResults).Select(r => new SearchResultEntry(
             Type: r.Node?.TypeName,
-            Text: Truncate(r.Node?.GetFullText(), 500),
+            Text: Truncate(r.Node?.GetFullText(), 2000),
             ParentChain: GetParentChain(r.Node),
             Duration: r.Duration != default ? r.Duration.ToString() : null,
             StartTime: r.StartTime != default ? r.StartTime.ToString("O") : null,

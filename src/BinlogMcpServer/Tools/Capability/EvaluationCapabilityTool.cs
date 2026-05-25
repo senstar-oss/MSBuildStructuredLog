@@ -20,7 +20,12 @@ public static class EvaluationCapabilityTool
 
           properties       — All evaluated MSBuild properties for one evaluation.
                              Required: evaluationIndex.
-                             Optional: names (comma-separated property names to retrieve; if omitted, returns all).
+                             Optional: names (comma-separated exact property names to retrieve; if omitted, returns all).
+                                       nameFilter (substring match on property name; ignored when 'names' is set).
+
+          find_property    — Search for a named property across ALL evaluations. Returns the value in each evaluation.
+                             Required: nameFilter (the property name to find, exact match).
+                             Optional: pathFilter (substring filter on project file path), maxResults.
 
           items            — Evaluated MSBuild items grouped by type for one evaluation.
                              Required: evaluationIndex.
@@ -48,7 +53,7 @@ public static class EvaluationCapabilityTool
         [Description("Path to the .binlog file")] string path,
         [Description("Entity to query: 'list' | 'properties_global' | 'properties' | 'items' | 'imports' | 'find_import' | 'build_properties' | 'reassignments'")] string entity,
         [Description("Tree index of the evaluation node — use entity='list' to discover (required for properties_global, properties, items, imports, reassignments)")] int? evaluationIndex = null,
-        [Description("Substring text filter used by: list (project file path), build_properties (property name), reassignments (property name to focus on)")] string? nameFilter = null,
+        [Description("Substring text filter used by: list (project file path), properties (property name substring), build_properties (property name), reassignments (property name to focus on), find_property (exact property name to search for — required)")] string? nameFilter = null,
         [Description("Comma-separated names filter used by: properties (property names), items (item type names like 'Compile,PackageReference')")] string? names = null,
         [Description("File path filter/search: for imports — filters output by path; for find_import — the file path fragment to search for (required)")] string? pathFilter = null,
         [Description("Include failed/skipped imports in the import tree (imports only, default: true)")] bool includeNoImports = true,
@@ -60,13 +65,14 @@ public static class EvaluationCapabilityTool
         {
             "list"              => EvaluationTool.binlog_list_evaluations(sessions, path, nameFilter, maxResults, skip),
             "properties_global" => EvaluationTool.binlog_get_evaluation_global_properties(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "properties_global")),
-            "properties"        => EvaluationTool.binlog_get_evaluation_properties_by_name(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "properties"), names),
+            "properties"        => EvaluationTool.binlog_get_evaluation_properties_by_name(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "properties"), names, nameFilter),
+            "find_property"     => EvaluationTool.binlog_find_property(sessions, path, RequireString(nameFilter, "nameFilter", "find_property"), pathFilter, maxResults),
             "items"             => EvaluationTool.binlog_get_evaluation_items_by_name(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "items"), names, maxItemsPerType),
             "imports"           => ImportTool.binlog_get_imports(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "imports"), pathFilter, includeNoImports, maxResults),
             "find_import"       => ImportTool.binlog_find_import(sessions, path, RequirePath(pathFilter, "pathFilter", "find_import"), maxResults, skip),
             "build_properties"  => PropertiesTool.binlog_list_properties(sessions, path, nameFilter, maxResults, skip),
             "reassignments"     => PropertyReassignmentTool.binlog_get_property_reassignments(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "reassignments"), nameFilter, maxResults),
-            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: list, properties_global, properties, items, imports, find_import, build_properties, reassignments\"}}"
+            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: list, properties_global, properties, items, imports, find_import, find_property, build_properties, reassignments\"}}"
         };
     }
 
@@ -74,5 +80,8 @@ public static class EvaluationCapabilityTool
         value ?? throw new ArgumentException($"'{paramName}' is required for entity '{entity}'");
 
     private static string RequirePath(string? value, string paramName, string entity) =>
+        value ?? throw new ArgumentException($"'{paramName}' is required for entity '{entity}'");
+
+    private static string RequireString(string? value, string paramName, string entity) =>
         value ?? throw new ArgumentException($"'{paramName}' is required for entity '{entity}'");
 }
