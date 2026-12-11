@@ -64,16 +64,47 @@ jobs:
           -p:Version=${{ steps.tag_version.outputs.version }}
           --output ${{ github.workspace }}/artifacts
 
-      - name: Upload NuGet artifact
+      - name: Publish win-x64 binary zip
+        run: |
+          $version = "${{ steps.tag_version.outputs.version }}"
+          $pubDir = "${{ github.workspace }}/publish/win-x64"
+          dotnet publish BinlogMcpServer.csproj `
+            --configuration ${{ env.BUILD_CONFIGURATION }} `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:Version=$version `
+            --output $pubDir
+          Compress-Archive -Path "$pubDir\*" -DestinationPath "${{ github.workspace }}/artifacts/binlog-mcp-bin-$version-win-x64.zip" -Force
+
+      - name: Package Copilot plugin zip
+        run: |
+          $version = "${{ steps.tag_version.outputs.version }}"
+          $stageDir = "${{ github.workspace }}/plugin-stage"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          Copy-Item -Path "plugin\*" -Destination $stageDir -Recurse -Force
+          $manifestPath = Join-Path $stageDir "plugin.json"
+          $manifest = Get-Content -Raw -Path $manifestPath | ConvertFrom-Json
+          $manifest.version = $version
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path $manifestPath -Encoding UTF8
+          Compress-Archive -Path "$stageDir\*" -DestinationPath "${{ github.workspace }}/artifacts/binlog-mcp-$version.zip" -Force
+
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nuget-package
-          path: ${{ github.workspace }}/artifacts/*.nupkg
+          name: binlog-mcp-release
+          path: |
+            ${{ github.workspace }}/artifacts/*.nupkg
+            ${{ github.workspace }}/artifacts/*.zip
 
       - name: Create GitHub Release
         uses: senstar-oss/action-gh-release@v2
         with:
-          files: ${{ github.workspace }}/artifacts/*.nupkg
+          files: |
+            ${{ github.workspace }}/artifacts/*.nupkg
+            ${{ github.workspace }}/artifacts/*.zip
           generate_release_notes: true
           draft: false
           prerelease: false
