@@ -2,12 +2,9 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
     "binlog-server": {
+      "type": "stdio",
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/launch.mjs"],
-      "env": {
-        "PLUGIN_ROOT": "${PLUGIN_ROOT}",
-        "PLUGIN_DATA": "${PLUGIN_DATA}"
-      }
+      "args": ["${PLUGIN_ROOT}/launch.mjs"]
     }
   }
 }
