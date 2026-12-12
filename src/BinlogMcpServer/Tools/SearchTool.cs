@@ -11,7 +11,7 @@ namespace BinlogMcpServer.Tools;
 [McpServerToolType]
 public static class SearchTool
 {
-    [McpServerTool, Description("Searches the build tree using the structured log viewer query syntax. Supports type filters ($error, $warning, $message, $task, $target, $project), hierarchical queries (under(), notunder(), project()), name/value filters (name=, value=), time constraints (start<, start>, end<, end>), duration ($time), and more. Returns matching nodes with their type and parent context.")]
+    [McpServerTool(ReadOnly = true, Idempotent = true), Description("Searches the build tree using the structured log viewer query syntax. Supports type filters ($error, $warning, $message, $task, $target, $project), hierarchical queries (under(), notunder(), project()), name/value filters (name=, value=), time constraints (start<, start>, end<, end>), duration ($time), and more. Returns matching nodes with their type and parent context.")]
     public static string binlog_search(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,

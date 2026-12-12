@@ -7,7 +7,7 @@ namespace BinlogMcpServer.Tools.Capability;
 [McpServerToolType]
 public static class PerformanceTool
 {
-    [McpServerTool, Description("""
+    [McpServerTool(ReadOnly = true, Idempotent = true), Description("""
         Analyzes build performance: identifies slow projects, targets, tasks, and analyzers; shows the parallel build timeline; and calculates the critical dependency path.
 
         Scope values and their parameters:
