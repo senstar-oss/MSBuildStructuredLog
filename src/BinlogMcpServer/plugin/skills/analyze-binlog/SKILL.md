@@ -20,9 +20,9 @@ Ask the user for the `.binlog` path, or suggest generating one:
 2. **Triage by user goal:**
    - **Build failure / errors:**
      1. Call `binlog_diagnostics` (`severity: "errors"`) — group by code and project.
-     2. For missing references, wrong properties, or unexpected targets, inspect `binlog_evaluation` (`list` → `properties`, `reassignments`, `imports`, or `find_property`).
-     3. For compiler flags or assembly resolution issues, use `binlog_artifacts` (`compiler_invocations`, `assembly_references`, `double_writes`, `nuget`).
-     4. For targeted tree inspection, use `binlog_search` (e.g., `$error`, `project(Foo.csproj) $task Csc`) or `binlog_structure` (`projects` → `targets` → `target_info`).
+     2. For missing references, wrong properties, or unexpected targets, inspect `binlog_evaluation` (`list` → `properties`, `reassignments`, `imports`, `find_property`, or `preprocess` for effective `msbuild /pp` XML with `startLine`/`endLine` paging).
+     3. For compiler flags, embedded `.props`/`.targets`, or assembly resolution issues, use `binlog_artifacts` (`compiler_invocations`, `assembly_references`, `double_writes`, `nuget`, `search_files` for ripgrep-style text/regex search across embedded files, and line-windowed `source_file` with `startLine`/`endLine`).
+     4. For targeted tree inspection, use `binlog_search` (e.g., `$error`, `project(Foo.csproj) $task Csc`; pass `countOnly: true` for exact uncapped totals, and use returned `nodeIndex` values to jump directly into `binlog_structure` `tree`, `target_info`, or `task_info`).
    - **Slow build / performance profiling:**
      1. Call `binlog_performance` with `scope: "projects"` (exclusive time), `scope: "targets"`, `scope: "tasks"`, and `scope: "critical_path"`.
      2. For C# builds, check `scope: "analyzers"` to spot slow Roslyn analyzers or source generators.
@@ -63,9 +63,14 @@ Ask the user to recapture the binlog with extra MSBuild instrumentation:
 - **Evaluation-phase profiling:** Pass `/profileevaluation` to MSBuild when diagnosing slow evaluation itself.
 - **Up-to-date check:** Run `msbuild /question` to verify whether a subsequent build would do work.
 
+### Inspect Preprocessed MSBuild XML & Search Embedded `.props`/`.targets`
+- **Effective project XML (`msbuild /pp`):** Call `binlog_evaluation` (`entity: "list"`) to get an `evaluationIndex`, then `binlog_evaluation` (`entity: "preprocess"`, `evaluationIndex`, `startLine: 1`, `endLine: 500`) — optionally pass `filePath` to preprocess a specific imported `.props`/`.targets` file in that evaluation's import chain.
+- **Search across embedded files:** Call `binlog_artifacts` (`entity: "search_files"`, `query`, optional `pathFilter`, `contextLines`) with plain substring (`TargetFramework`), `/regex/` (`/^<Target\s+Name=/`), or `"quoted"` case-sensitive literals.
+- **Read large embedded files:** Call `binlog_artifacts` (`entity: "source_file"`, `filePath`, `startLine`, `endLine`) — defaults to lines `1..500` (cap `5000`); ambiguous suffixes return candidate paths.
+
 ## `binlog_search` DSL Cheat Sheet
 
-Space-separated terms are ANDed case-insensitive substrings. Use `"exact phrase"` for literal phrases and `"Word"` (quoted single word) for whole-string matches.
+Space-separated terms are ANDed case-insensitive substrings. Use `"exact phrase"` for literal phrases and `"Word"` (quoted single word) for whole-string matches. Set `countOnly: true` for exact uncapped totals; use `nodeIndex` from search hits to jump directly to `binlog_structure` (`tree`, `target_info`, `task_info`).
 
 | Syntax | Purpose | Examples |
 |---|---|---|

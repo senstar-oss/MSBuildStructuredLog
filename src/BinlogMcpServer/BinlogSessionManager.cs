@@ -12,6 +12,7 @@ public class BinlogData
     public required DateTime LastWriteTime { get; init; }
     public required Dictionary<int, Project> ProjectsById { get; init; }
     public required Dictionary<string, List<ProjectEvaluation>> EvaluationsByPath { get; init; }
+    public PreprocessedFileManager? PreprocessedFileManager { get; init; }
 }
 
 /// <summary>
@@ -72,7 +73,8 @@ public class BinlogSessionManager
         var build = BinaryLog.ReadBuild(path);
         BuildAnalyzer.AnalyzeBuild(build);
 
-        // Wire up TextProvider for TargetGraph support
+        // Wire up TextProvider and PreprocessedFileManager for TargetGraph and preprocess support
+        PreprocessedFileManager? preprocessedFileManager = null;
         if (build.SourceFilesArchive != null || build.SourceFiles?.Count > 0)
         {
             try
@@ -80,14 +82,26 @@ public class BinlogSessionManager
                 var sourceFileResolver = build.SourceFiles != null
                     ? new SourceFileResolver(build.SourceFiles)
                     : new SourceFileResolver(path);
-                var preprocessedFileManager = new PreprocessedFileManager(build, sourceFileResolver);
-                build.TextProvider = evaluation => preprocessedFileManager.GetPreprocessedText(evaluation);
+                preprocessedFileManager = new PreprocessedFileManager(build, sourceFileResolver);
+                build.WaitForBackgroundTasks();
+                var manager = preprocessedFileManager;
+                build.TextProvider = evaluation =>
+                {
+                    lock (manager)
+                    {
+                        return manager.GetPreprocessedText(evaluation);
+                    }
+                };
             }
             catch
             {
-                // If preprocessing setup fails, target graph will be unavailable but everything else works
+                preprocessedFileManager = null;
+                // If preprocessing setup fails, target graph and preprocess will be unavailable but everything else works
             }
         }
+
+        // Build reusable search index so binlog_search queries avoid full-tree rescans
+        build.SearchIndex = new SearchIndex(build);
 
         var projectsById = new Dictionary<int, Project>();
         foreach (var project in build.FindChildrenRecursive<Project>())
@@ -115,6 +129,7 @@ public class BinlogSessionManager
             LastWriteTime = lastWriteTimeUtc,
             ProjectsById = projectsById,
             EvaluationsByPath = evaluationsByPath,
+            PreprocessedFileManager = preprocessedFileManager,
         };
     }
 
