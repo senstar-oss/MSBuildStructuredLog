@@ -41,11 +41,11 @@ try
         - binlog_session: open, close, list, or redact .binlog files (start with action="open" for a build summary).
         - binlog_diagnostics: query errors, warnings, or messages (severity="errors"|"warnings"|"all"|"messages").
         - binlog_structure: navigate projects, targets, tasks, tree nodes, project_references, target_graph, target_info, task_info, tasks_in_target, target_frameworks.
-        - binlog_evaluation: inspect evaluations, properties, items, imports, find_import, find_property, build_properties, and reassignments.
+        - binlog_evaluation: inspect evaluations, properties, items, imports, find_import, find_property, build_properties, reassignments, and preprocess (effective msbuild /pp XML with line windowing).
         - binlog_performance: profile projects, targets, tasks, analyzers, task_analyzers, timeline, critical_path, project_build_time, project_target_times, target_executions.
-        - binlog_artifacts: inspect compiler_invocations, nuget, tools, source_files, source_file, double_writes, file_copies, assembly_references, cpp_analysis.
+        - binlog_artifacts: inspect compiler_invocations, nuget, tools, source_files, source_file (line-windowed), search_files (ripgrep-style text/regex search), double_writes, file_copies, assembly_references, cpp_analysis.
         - binlog_metadata: inspect binlog stats and build environment variables.
-        - binlog_search: query the build tree with Structured Log Viewer DSL ($error, $task, $target, $project, under(), notunder(), project(), $time, $copy, $nuget, $projectreference).
+        - binlog_search: query the build tree with Structured Log Viewer DSL ($error, $task, $target, $project, under(), notunder(), project(), $time, $copy, $nuget, $projectreference). Returns nodeIndex for jumping to binlog_structure; supports countOnly=true for exact uncapped totals.
 
         Recommended flow: call binlog_session (action="open") first, then drill in with binlog_diagnostics, binlog_performance, binlog_evaluation, binlog_artifacts, binlog_structure, or binlog_search. Close large binlogs with binlog_session (action="close") when finished.
         """;

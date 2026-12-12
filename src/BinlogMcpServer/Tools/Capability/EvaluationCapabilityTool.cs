@@ -8,7 +8,7 @@ namespace BinlogMcpServer.Tools.Capability;
 public static class EvaluationCapabilityTool
 {
     [McpServerTool(ReadOnly = true, Idempotent = true), Description("""
-        Queries MSBuild project evaluation data: properties, items, imports, and reassignment history.
+        Queries MSBuild project evaluation data: properties, items, imports, reassignment history, and preprocessed XML.
 
         Entity values and their parameters:
 
@@ -47,19 +47,28 @@ public static class EvaluationCapabilityTool
           reassignments    — Property reassignment history for one evaluation (tracks how property values changed).
                              Required: evaluationIndex.
                              Optional: nameFilter (specific property name; if omitted, summarizes all reassigned properties).
+
+          preprocess       — Effective MSBuild XML (equivalent to `msbuild /pp`) with all <Import> elements recursively inlined for one evaluation.
+                             Required: evaluationIndex.
+                             Optional: filePath (embedded file path or unique suffix; defaults to the evaluation's project file),
+                                       startLine (1-based inclusive, default: 1),
+                                       endLine (1-based inclusive, default: startLine + 499, hard cap: 5000 lines per call).
         """)]
     public static string binlog_evaluation(
         BinlogSessionManager sessions,
         [Description("Path to the .binlog file")] string path,
-        [Description("Entity to query: 'list' | 'properties_global' | 'properties' | 'items' | 'imports' | 'find_import' | 'build_properties' | 'reassignments'")] string entity,
-        [Description("Tree index of the evaluation node — use entity='list' to discover (required for properties_global, properties, items, imports, reassignments)")] int? evaluationIndex = null,
+        [Description("Entity to query: 'list' | 'properties_global' | 'properties' | 'find_property' | 'items' | 'imports' | 'find_import' | 'build_properties' | 'reassignments' | 'preprocess'")] string entity,
+        [Description("Tree index of the evaluation node — use entity='list' to discover (required for properties_global, properties, items, imports, reassignments, preprocess)")] int? evaluationIndex = null,
         [Description("Substring text filter used by: list (project file path), properties (property name substring), build_properties (property name), reassignments (property name to focus on), find_property (exact property name to search for — required)")] string? nameFilter = null,
         [Description("Comma-separated names filter used by: properties (property names), items (item type names like 'Compile,PackageReference')")] string? names = null,
         [Description("File path filter/search: for imports — filters output by path; for find_import — the file path fragment to search for (required)")] string? pathFilter = null,
         [Description("Include failed/skipped imports in the import tree (imports only, default: true)")] bool includeNoImports = true,
         [Description("Maximum items to return per item type (items only, default: 100)")] int maxItemsPerType = 100,
         [Description("Maximum number of results to return")] int maxResults = 200,
-        [Description("Number of results to skip for pagination")] int skip = 0)
+        [Description("Number of results to skip for pagination")] int skip = 0,
+        [Description("Optional embedded file path or unique suffix to preprocess (preprocess only; defaults to the evaluation's project file)")] string? filePath = null,
+        [Description("First line to return, 1-based inclusive (preprocess only, default: 1)")] int? startLine = null,
+        [Description("Last line to return, 1-based inclusive (preprocess only, default: startLine + 499, hard cap: 5000 lines per call)")] int? endLine = null)
     {
         return entity.ToLowerInvariant() switch
         {
@@ -72,7 +81,8 @@ public static class EvaluationCapabilityTool
             "find_import"       => ImportTool.binlog_find_import(sessions, path, RequirePath(pathFilter, "pathFilter", "find_import"), maxResults, skip),
             "build_properties"  => PropertiesTool.binlog_list_properties(sessions, path, nameFilter, maxResults, skip),
             "reassignments"     => PropertyReassignmentTool.binlog_get_property_reassignments(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "reassignments"), nameFilter, maxResults),
-            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: list, properties_global, properties, items, imports, find_import, find_property, build_properties, reassignments\"}}"
+            "preprocess"        => EvaluationTool.binlog_preprocess_evaluation(sessions, path, RequireInt(evaluationIndex, "evaluationIndex", "preprocess"), filePath, startLine, endLine),
+            _ => $"{{\"error\": \"Unknown entity '{entity}'. Valid: list, properties_global, properties, find_property, items, imports, find_import, build_properties, reassignments, preprocess\"}}"
         };
     }
 

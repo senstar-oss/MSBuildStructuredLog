@@ -51,14 +51,25 @@ public record UnifiedDiagnosticInfo(
     int ColumnNumber, string? Message, string? ProjectFile);
 
 // SearchTool
-public record SearchResult(int Count, string Query, SearchResultEntry[] Results);
+public record SearchResult(int Count, string Query, SearchResultEntry[]? Results, bool? CountOnly = null);
 public record SearchResultEntry(
-    string? Type, string? Text, string[]? ParentChain,
+    string? Type, string? Text, int? NodeIndex, string[]? ParentChain,
     string? Duration, string? StartTime, string? EndTime);
 
 // SourceFileTool
-public record SourceFileContent(string? FilePath, string? Content);
+public record SourceFileContent(
+    string? FilePath, int TotalLines, int StartLine, int EndLine, bool Truncated, string? Content);
 public record SourceFileListResult(int TotalCount, int Count, bool Truncated, string?[] Files);
+public record SourceFileSearchResult(
+    string Query, int TotalMatches, int MatchedFileCount, int ReturnedMatches, bool Truncated,
+    SourceFileSearchFileMatches[] Files);
+public record SourceFileSearchFileMatches(string FilePath, SourceFileMatchLine[] Matches);
+public record SourceFileMatchLine(int LineNumber, bool IsContext, string Text);
+
+// EvaluationTool — preprocess
+public record PreprocessedFileContent(
+    string FilePath, int EvaluationIndex, string? ProjectFile,
+    int TotalLines, int StartLine, int EndLine, bool Truncated, string Content);
 
 // StatsTool
 public record BinlogStats(

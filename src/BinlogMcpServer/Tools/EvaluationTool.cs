@@ -253,4 +253,76 @@ public static class EvaluationTool
             ItemTypes: itemTypes
         ));
     }
+
+    [McpServerTool, Description("Returns the effective preprocessed MSBuild XML (equivalent to msbuild /pp) for a project evaluation with all <Import> elements recursively inlined. Supports optional filePath and 1-based line windowing (startLine/endLine).")]
+    public static string binlog_preprocess_evaluation(
+        BinlogSessionManager sessions,
+        [Description("Path to the .binlog file")] string path,
+        [Description("The tree Index of the ProjectEvaluation node (obtained from binlog_list_evaluations)")] int evaluationIndex,
+        [Description("Optional embedded file path or unique suffix to preprocess. Defaults to the evaluation's own project file.")] string? filePath = null,
+        [Description("First line to return (1-based, inclusive). Default: 1.")] int? startLine = null,
+        [Description("Last line to return (1-based, inclusive). Default: startLine + 499. Capped at 5000 lines per call.")] int? endLine = null)
+    {
+        var data = sessions.GetData(path);
+        var node = data.Build.FindDescendant(evaluationIndex);
+
+        if (node is not ProjectEvaluation eval)
+        {
+            return JsonHelper.Serialize(new ErrorResult($"Node at index {evaluationIndex} is not a ProjectEvaluation (found: {node?.TypeName ?? "null"})"));
+        }
+
+        var manager = data.PreprocessedFileManager;
+        if (manager == null)
+        {
+            return JsonHelper.Serialize(new ErrorResult("Binlog has no PreprocessedFileManager (embedded source files are not available)."));
+        }
+
+        string sourceFilePath;
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            if (string.IsNullOrEmpty(eval.SourceFilePath))
+            {
+                return JsonHelper.Serialize(new ErrorResult($"ProjectEvaluation at index {evaluationIndex} has no SourceFilePath."));
+            }
+            sourceFilePath = eval.SourceFilePath;
+        }
+        else
+        {
+            if (!SourceFileTool.TryResolveEmbeddedFile(data, filePath, out var resolvedPath, out _, out var resolveError))
+            {
+                return JsonHelper.Serialize(new ErrorResult(resolveError!));
+            }
+            sourceFilePath = resolvedPath!;
+        }
+
+        string preprocessed;
+        lock (manager)
+        {
+            preprocessed = manager.GetPreprocessedText(
+                sourceFilePath,
+                PreprocessedFileManager.GetEvaluationKey(eval));
+        }
+
+        if (string.IsNullOrEmpty(preprocessed))
+        {
+            return JsonHelper.Serialize(new ErrorResult(
+                $"No preprocessed text available for '{sourceFilePath}' in evaluation {evaluationIndex}. The file may not be embedded or may not be part of this evaluation's import chain."));
+        }
+
+        var sourceText = new SourceText(preprocessed);
+        if (!SourceFileTool.TrySliceLines(sourceText, startLine, endLine, out var slice, out var sliceError))
+        {
+            return JsonHelper.Serialize(new ErrorResult(sliceError!));
+        }
+
+        return JsonHelper.Serialize(new PreprocessedFileContent(
+            FilePath: sourceFilePath,
+            EvaluationIndex: evaluationIndex,
+            ProjectFile: eval.ProjectFile,
+            TotalLines: slice.TotalLines,
+            StartLine: slice.StartLine,
+            EndLine: slice.EndLine,
+            Truncated: slice.Truncated,
+            Content: slice.Content));
+    }
 }
