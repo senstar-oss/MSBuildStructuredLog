@@ -25,20 +25,20 @@
 
     <Grid>
       <TreeView Name="resultsList"
+                Classes="searchable"
                 BorderThickness="0"
-                Background="#F5F5F5" />
+                Background="{DynamicResource Theme_ToolWindowBackground}" />
       <ScrollViewer Name="watermarkScrollViewer"
         HorizontalScrollBarVisibility="Disabled"
         VerticalScrollBarVisibility="Auto">
         <ContentPresenter Name="watermark"
                    Margin="40"
                    HorizontalAlignment="Center"
-                   Content="WatermarkText"
                    VerticalAlignment="Center">
           <ContentPresenter.Styles>
             <Style Selector="TextBlock">
               <Setter Property="TextWrapping" Value="Wrap" />
-              <Setter Property="Foreground" Value="Gray" />
+              <Setter Property="Foreground" Value="{DynamicResource Theme_GrayText}" />
             </Style>
           </ContentPresenter.Styles>
         </ContentPresenter>

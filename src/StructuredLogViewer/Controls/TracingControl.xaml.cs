@@ -512,18 +512,13 @@ namespace StructuredLogViewer.Controls
                 });
                 var keys = sortedKeys.Select(Key => Key.Key).ToList();
 
-                // Get the max number of lanes
-                // Note: Max() throws if keys is empty.
-                int keysMax = keys.Any() ? keys.Max() + 1 : 1;
-                var length = Math.Max(keys.Count(), keysMax);
-
-                var blocksCollectionArray = new List<Block>[length];
-                Parallel.ForEach(keys, (key) =>
+                var blocksCollectionArray = new List<Block>[keys.Count];
+                Parallel.For(0, keys.Count, index =>
                 {
-                    blocksCollectionArray[key] = ComputeVisibleBlocks(Timeline.Lanes[key].Blocks);
+                    blocksCollectionArray[index] = ComputeVisibleBlocks(Timeline.Lanes[keys[index]].Blocks);
                 });
 
-                blocksCollection = blocksCollectionArray.Where(p => p != null).ToList();
+                blocksCollection = blocksCollectionArray.ToList();
             }
             this.computeTime = Timestamp - start;
         }
@@ -605,7 +600,7 @@ namespace StructuredLogViewer.Controls
         private FastCanvas HeatGraph;
 
         /// <summary>
-        /// Draw Graph 
+        /// Draw Graph
         /// </summary>
         private void Draw()
         {
@@ -1172,8 +1167,8 @@ namespace StructuredLogViewer.Controls
             scrollViewer.ScrollToVerticalOffset(verticalOffset);
         }
 
-        private bool isMouseMoving;
-        private Point lastMousePos;
+        private bool isMouseMoving = false;
+        private Point lastMousePos = PointZero;
 
         #region XAML Events
         private void ResetZoom_Click(object sender, RoutedEventArgs e)
@@ -1212,35 +1207,49 @@ namespace StructuredLogViewer.Controls
 
         private void Grid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            lastMousePos = Mouse.GetPosition(this);
+            lastMousePos = e.GetPosition(this);
+            e.Handled = true;
+        }
+
+        private void Grid_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            lastMousePos = PointZero;
+            isMouseMoving = false;
+            e.Handled = true;
         }
 
         private void Grid_MouseMove(object sender, MouseEventArgs e)
         {
             var currentMousePos = e.GetPosition(this);
 
-            // Handle the case where mouse up isn't sent when released outside of client space.
             if (e.LeftButton == MouseButtonState.Released)
             {
+                // Handle the case where mouse up isn't sent when released outside of client space.
                 if (isMouseMoving)
                 {
                     isMouseMoving = false;
+                    lastMousePos = PointZero;
                 }
                 else
                 {
                     UpdateToolTips(currentMousePos);
                 }
 
+                e.Handled = true;
                 return;
             }
-
-            var vector = Point.Subtract(lastMousePos, currentMousePos);
-            if (isMouseMoving || vector.Length > 5)
+            else if (e.LeftButton == MouseButtonState.Pressed && lastMousePos != PointZero)
             {
-                isMouseMoving = true;
-                scrollViewer.ScrollToHorizontalOffset(scrollViewer.HorizontalOffset + vector.X);
-                scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset + vector.Y);
-                lastMousePos = currentMousePos;
+                var vector = Point.Subtract(lastMousePos, currentMousePos);
+                if (isMouseMoving || vector.Length > 5)
+                {
+                    scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset + vector.Y);
+                    scrollViewer.ScrollToHorizontalOffset(scrollViewer.HorizontalOffset + vector.X);
+                    isMouseMoving = true;
+                    lastMousePos = currentMousePos;
+                }
+                e.Handled = true;
+                return;
             }
         }
 
@@ -1308,7 +1317,7 @@ namespace StructuredLogViewer.Controls
             if (touchPoints == 1 && (touchOptions == TouchGesture.None || touchOptions == TouchGesture.Move))
             {
                 touchOptions = TouchGesture.Move;
-                var vector = e.CumulativeManipulation.Translation;
+                var vector = e.DeltaManipulation.Translation;
 
                 scrollViewer.ScrollToHorizontalOffset(scrollViewer.HorizontalOffset - vector.X);
                 scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset - vector.Y);
@@ -1326,10 +1335,12 @@ namespace StructuredLogViewer.Controls
                 {
                     // limit the zoom range.
                     var newZoom = Math.Min(scale * this.zoomSlider.Value, maximumZoom);
-                    newZoom = Math.Max(scale * this.zoomSlider.Value, minimumZoom);
+                    newZoom = Math.Max(newZoom, minimumZoom);
 
-                    if (newZoom < maximumZoom && newZoom > minimumZoom)
+                    if (newZoom != this.zoomSlider.Value)
                     {
+                        scale = newZoom / this.zoomSlider.Value;
+
                         // Zoom
                         this.scaleFactor = newZoom;
                         this.zoomSlider.Value = newZoom;

@@ -24,13 +24,25 @@ namespace StructuredLogViewer.Avalonia.Controls
         public SearchAndResultsControl()
         {
             InitializeComponent();
-            typingConcurrentOperation.DisplayResults += (r, moreAvailable, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => DisplaySearchResults(r, moreAvailable, cancellationToken));
-            typingConcurrentOperation.SearchComplete += (text, arg, elapsed) => Dispatcher.UIThread.InvokeAsync(() => TypingConcurrentOperation_SearchComplete(text, arg, elapsed));
+            typingConcurrentOperation.DisplayResults += DisplaySearchResults;
+            typingConcurrentOperation.SearchComplete += TypingConcurrentOperation_SearchComplete;
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
+            base.OnDetachedFromVisualTree(e);
             typingConcurrentOperation.ReleaseTimer();
+        }
+
+        public void Dispose()
+        {
+            typingConcurrentOperation.DisplayResults -= DisplaySearchResults;
+            typingConcurrentOperation.SearchComplete -= TypingConcurrentOperation_SearchComplete;
+            typingConcurrentOperation.ReleaseTimer();
+            ExecuteSearch = null;
+            clearSearchButton.Click -= clearSearchButton_Click;
+            searchTextBox.PropertyChanged -= searchTextBox_TextChanged;
+            resultsList.ItemsSource = null;
         }
 
         private void InitializeComponent()
@@ -51,10 +63,44 @@ namespace StructuredLogViewer.Avalonia.Controls
         private void TypingConcurrentOperation_SearchComplete(string searchText, object arg2, TimeSpan elapsed)
         {
             BuildControl.Elapsed = elapsed;
-            SettingsService.AddRecentSearchText(searchText, discardPrefixes: true, RecentItemsCategory);
+
+            // text copied from another tab is not added to the recent searches of this tab
+            if (searchText != copiedTextInSearchBox)
+            {
+                SettingsService.AddRecentSearchText(searchText, discardPrefixes: true, RecentItemsCategory);
+            }
         }
 
         public string RecentItemsCategory { get; set; }
+
+        // the text most recently copied into the search box by CopySearchText
+        private string lastCopiedText;
+
+        // same as lastCopiedText, until the text in the search box is changed
+        private string copiedTextInSearchBox;
+
+        public bool IsSearchBoxVisible => topPanel.IsVisible;
+
+        /// <summary>
+        /// Sets the search text to the text of the search tab that was selected before this one.
+        /// Nothing is copied if the search box is hidden or already has text. The same text is
+        /// copied only once, so a search box that the user cleared is not filled again.
+        /// </summary>
+        public void CopySearchText(string text)
+        {
+            var trimmed = text?.Trim();
+            if (string.IsNullOrEmpty(trimmed) ||
+                trimmed == lastCopiedText ||
+                !IsSearchBoxVisible ||
+                !string.IsNullOrWhiteSpace(SearchText))
+            {
+                return;
+            }
+
+            lastCopiedText = trimmed;
+            copiedTextInSearchBox = trimmed;
+            SearchText = text;
+        }
 
         public TreeView ResultsList => resultsList;
         public Func<object, bool, IEnumerable> ResultsTreeBuilder { get; set; }
@@ -69,6 +115,11 @@ namespace StructuredLogViewer.Avalonia.Controls
             set => typingConcurrentOperation.ExecuteSearch = value;
         }
 
+        public void RetriggerSearch()
+        {
+            typingConcurrentOperation.TriggerSearch(SearchText, Search.DefaultMaxResults);
+        }
+
         public void TriggerSearch(string text, int maxResults)
         {
             typingConcurrentOperation.TriggerSearch(text, maxResults);
@@ -78,7 +129,12 @@ namespace StructuredLogViewer.Avalonia.Controls
         {
             if (e.Property != TextBox.TextProperty) return;
 
-            var searchText = searchTextBox.Text;
+            var searchText = searchTextBox.Text?.Trim();
+            if (searchText != copiedTextInSearchBox)
+            {
+                copiedTextInSearchBox = null;
+            }
+
             TextChanged?.Invoke(searchText);
 
             if (string.IsNullOrWhiteSpace(searchText) || searchText.Length < 3)
@@ -144,10 +200,13 @@ namespace StructuredLogViewer.Avalonia.Controls
 
         public string SearchText
         {
-            get => searchTextBox.Text;
+            // WPF's TextBox.Text is never null, Avalonia's is; normalize so callers can
+            // use Contains etc. without null checks
+            get => searchTextBox.Text ?? "";
 
             set
             {
+                value ??= "";
                 searchTextBox.Text = value;
                 searchTextBox.CaretIndex = value.Length;
                 searchTextBox.Focus();

@@ -31,6 +31,7 @@ namespace Microsoft.Build.Logging.StructuredLogger
         private long _recordNumber = 0;
         private bool _skipUnknownEvents;
         private bool _skipUnknownEventParts;
+        private byte[] _skipBuffer;
 
         /// <summary>
         /// A list of string records we've encountered so far. If it's a small string, it will be the string directly.
@@ -177,27 +178,39 @@ namespace Microsoft.Build.Logging.StructuredLogger
             ////                           $"Raw data reading is not supported for file format version {_fileFormatVersion} (needs >=18).");
             ////}
 
-            if (_lastSubStream?.IsAtEnd == false)
+            try
             {
-                _lastSubStream.ReadToEnd();
+                if (_lastSubStream?.IsAtEnd == false)
+                {
+                    _lastSubStream.ReadToEnd();
+                }
+
+                BinaryLogRecordKind recordKind =
+                    PreprocessRecordsTillNextEvent(decodeTextualRecords ? IsTextualDataRecord : (_ => false));
+
+                if (recordKind == BinaryLogRecordKind.EndOfFile)
+                {
+                    return new(recordKind, Stream.Null);
+                }
+
+                int serializedEventLength = ReadInt32();
+                Stream stream = _binaryReader.BaseStream.Slice(serializedEventLength);
+
+                _lastSubStream = stream as SubStream;
+
+                _recordNumber += 1;
+
+                return new(recordKind, stream);
             }
-
-            BinaryLogRecordKind recordKind =
-                PreprocessRecordsTillNextEvent(decodeTextualRecords ? IsTextualDataRecord : (_ => false));
-
-            if (recordKind == BinaryLogRecordKind.EndOfFile)
+            catch (EndOfStreamException)
             {
-                return new(recordKind, Stream.Null);
+                // Truncated/interrupted log: the stream ends before a record is complete and no
+                // EndOfFile marker was written. Report a synthetic end-of-file so raw consumers
+                // (ChunkBinlog, BinlogTool dumprecords) stop cleanly instead of crashing, and record
+                // that the log was truncated.
+                ReachedEndOfStreamPrematurely = true;
+                return new(BinaryLogRecordKind.EndOfFile, Stream.Null);
             }
-
-            int serializedEventLength = ReadInt32();
-            Stream stream = _binaryReader.BaseStream.Slice(serializedEventLength);
-
-            _lastSubStream = stream as SubStream;
-
-            _recordNumber += 1;
-
-            return new(recordKind, stream);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -213,37 +226,128 @@ namespace Microsoft.Build.Logging.StructuredLogger
         internal BinaryLogRecordKind LastRecordKind;
 
         /// <summary>
+        /// Set to true when the reader reached the physical end of the stream without encountering
+        /// the <see cref="BinaryLogRecordKind.EndOfFile"/> marker. This means the log was truncated
+        /// because the build that produced it was interrupted (killed, timed out, or crashed) before
+        /// <c>BinaryLogger.Shutdown()</c> could finalize it. Every complete record read before that
+        /// point is still valid and has been returned.
+        /// </summary>
+        public bool ReachedEndOfStreamPrematurely { get; private set; }
+
+        /// <summary>
         /// Reads the next log record from the <see cref="BinaryReader"/>.
         /// </summary>
         /// <returns>
         /// The next <see cref="BuildEventArgs"/>.
         /// If there are no more records, returns <see langword="null"/>.
         /// </returns>
-        public BuildEventArgs? Read()
+        public BuildEventArgs? Read() => Read(eventFilter: null);
+
+        internal BuildEventArgs? Read(BinaryLogEventFilter? eventFilter)
         {
             CheckErrorsSubscribed();
             BuildEventArgs? result = null;
             while (result == null)
             {
-                BinaryLogRecordKind recordKind = PreprocessRecordsTillNextEvent(IsAuxiliaryRecord);
-                LastRecordKind = recordKind;
-
-                if (recordKind == BinaryLogRecordKind.EndOfFile)
+                BinaryLogRecordKind recordKind;
+                int serializedEventLength = 0;
+                try
                 {
+                    recordKind = PreprocessRecordsTillNextEvent(IsAuxiliaryRecord);
+                    LastRecordKind = recordKind;
+
+                    if (recordKind == BinaryLogRecordKind.EndOfFile)
+                    {
+                        return null;
+                    }
+
+                    if (_fileFormatVersion >= BinaryLogger.ForwardCompatibilityMinimalVersion)
+                    {
+                        serializedEventLength = ReadInt32(); // record length
+                        _readStream.BytesCountAllowedToRead = serializedEventLength;
+                    }
+                }
+                catch (EndOfStreamException)
+                {
+                    // Reached the physical end of a truncated log while positioning at / sizing the
+                    // next record, with no EndOfFile marker present. The producing build was killed
+                    // (timeout, taskkill /F, crash) before BinaryLogger.Shutdown() ran. Stop cleanly
+                    // so all complete records read so far are recovered.
+                    ReachedEndOfStreamPrematurely = true;
                     return null;
                 }
 
-                int serializedEventLength = 0;
-                if (_fileFormatVersion >= BinaryLogger.ForwardCompatibilityMinimalVersion)
-                {
-                    serializedEventLength = ReadInt32(); // record length
-                    _readStream.BytesCountAllowedToRead = serializedEventLength;
-                }
-
                 bool hasError = false;
+                bool filteredOut = false;
                 try
                 {
-                    result = ReadBuildEventArgs(recordKind);
+                    // Events that cannot be judged from the common fields alone (legacy binlogs that
+                    // are not length-framed, and TargetSkipped whose original context lives in the
+                    // type-specific payload) have to be deserialized before the filter can run.
+                    BinaryLogEventFilter? filterBeforeDeserialization = null;
+                    BinaryLogEventFilter? filterAfterDeserialization = null;
+                    if (eventFilter != null)
+                    {
+                        if (_fileFormatVersion < BinaryLogger.ForwardCompatibilityMinimalVersion ||
+                            recordKind == BinaryLogRecordKind.TargetSkipped)
+                        {
+                            filterAfterDeserialization = eventFilter;
+                        }
+                        else
+                        {
+                            filterBeforeDeserialization = eventFilter;
+                        }
+                    }
+
+                    if (filterBeforeDeserialization != null)
+                    {
+                        var commonFields = ReadBuildEventArgsFields();
+                        var metadata = new BinaryLogEventMetadata(
+                            recordKind,
+                            commonFields.BuildEventContext);
+                        bool isRequiredPreamble =
+                            recordKind == BinaryLogRecordKind.Message &&
+                            ProcessCultureMessage(commonFields.SenderName, commonFields.Message);
+
+                        if (!isRequiredPreamble && !ApplyEventFilter(filterBeforeDeserialization, metadata))
+                        {
+                            SkipBytes(_readStream.BytesCountAllowedToReadRemaining);
+                            filteredOut = true;
+                        }
+                        else
+                        {
+                            _commonFieldsPrefetched = true;
+                        }
+                    }
+
+                    if (!filteredOut)
+                    {
+                        bool sawCultureBeforeDeserialization = sawCulture;
+                        try
+                        {
+                            result = ReadBuildEventArgs(recordKind);
+                        }
+                        finally
+                        {
+                            _commonFieldsPrefetched = false;
+                        }
+
+                        if (result != null && filterAfterDeserialization != null)
+                        {
+                            var metadata = new BinaryLogEventMetadata(
+                                recordKind,
+                                result.BuildEventContext,
+                                (result as TargetSkippedEventArgs)?.OriginalBuildEventContext);
+                            bool isRequiredPreamble =
+                                !sawCultureBeforeDeserialization && sawCulture;
+
+                            if (!isRequiredPreamble && !ApplyEventFilter(filterAfterDeserialization, metadata))
+                            {
+                                result = null;
+                                filteredOut = true;
+                            }
+                        }
+                    }
                 }
                 catch (Exception e) when (
                     // We throw this on mismatches in metadata (name-value list, strings index).
@@ -265,8 +369,15 @@ namespace Microsoft.Build.Logging.StructuredLogger
 
                     HandleError(ErrorFactory, _skipUnknownEvents, ReaderErrorType.UnknownFormatOfEventData, recordKind, e);
                 }
+                catch (EndOfStreamException)
+                {
+                    // Ran out of physical bytes in the middle of a record (the log was truncated by an
+                    // interrupted build). Recover everything up to here and stop without throwing.
+                    ReachedEndOfStreamPrematurely = true;
+                    return null;
+                }
 
-                if (result == null && !hasError)
+                if (result == null && !hasError && !filteredOut)
                 {
                     int localSerializedEventLength = serializedEventLength;
                     BinaryLogRecordKind localRecordKind = recordKind;
@@ -308,6 +419,20 @@ namespace Microsoft.Build.Logging.StructuredLogger
             }
         }
 
+        private static bool ApplyEventFilter(
+            BinaryLogEventFilter eventFilter,
+            BinaryLogEventMetadata metadata)
+        {
+            try
+            {
+                return eventFilter(metadata);
+            }
+            catch (Exception ex)
+            {
+                throw new BinaryLogEventFilterException(ex);
+            }
+        }
+
         private BuildEventArgs? ReadBuildEventArgs(BinaryLogRecordKind recordKind)
             => recordKind switch
             {
@@ -342,13 +467,31 @@ namespace Microsoft.Build.Logging.StructuredLogger
                 BinaryLogRecordKind.BuildCheckAcquisition => ReadBuildCheckAcquisitionEventArgs(),
                 BinaryLogRecordKind.BuildSubmissionStarted => ReadBuildSubmissionStartedEventArgs(),
                 BinaryLogRecordKind.BuildCanceled => ReadBuildCanceledEventArgs(),
+                BinaryLogRecordKind.LoggersRegistered => ReadLoggersRegisteredEventArgs(),
+                BinaryLogRecordKind.MSBuildServerLifecycle => ReadMSBuildServerLifecycleEventArgs(),
+                BinaryLogRecordKind.AssemblyResolutionSearchTrace => ReadAssemblyResolutionSearchTraceEventArgs(),
+                BinaryLogRecordKind.AssemblyConflictDependencyDetails => ReadAssemblyConflictDependencyDetailsMessageEventArgs(),
+                BinaryLogRecordKind.AssemblyConflictWarning => ReadAssemblyConflictWarningEventArgs(),
                 _ => null,
                 
             };
 
         private void SkipBytes(int count)
         {
-            _binaryReader.BaseStream.Seek(count, SeekOrigin.Current);
+            if (count <= 0)
+            {
+                return;
+            }
+
+            // Note: Stream.Seek() on the underlying TransparentReadStream funnels into
+            // StreamExtensions.SkipBytes(throwOnEndOfStream: true), which reports a truncated stream
+            // as InvalidDataException. Read() cannot tell that apart from a corrupt record, so a
+            // truncated log would surface as a hard read error instead of being recovered. Detect the
+            // short read here and report it as EndOfStreamException instead.
+            if (_readStream.SkipBytes(count, throwOnEndOfStream: false, _skipBuffer ??= new byte[8192]) != count)
+            {
+                throw new EndOfStreamException();
+            }
         }
 
         private BinaryLogRecordKind PreprocessRecordsTillNextEvent(Func<BinaryLogRecordKind, bool> isPreprocessRecord)
@@ -1311,6 +1454,7 @@ namespace Microsoft.Build.Logging.StructuredLogger
             e.GlobalProperties = globalProperties;
             e.EntryProjectsFullPath = entries;
             e.TargetNames = targetNames;
+            e.Flags = flags;
             e.SubmissionId = submissionId;
 
             SetCommonFields(e, fields);
@@ -1351,6 +1495,203 @@ namespace Microsoft.Build.Logging.StructuredLogger
             return e;
         }
 
+        private BuildEventArgs ReadMSBuildServerLifecycleEventArgs()
+        {
+            var fields = ReadBuildEventArgsFields(readImportance: true);
+
+            MSBuildServerLifecycleKind kind = (MSBuildServerLifecycleKind)ReadInt32();
+            int processId = ReadInt32();
+            string reason = ReadDeduplicatedString();
+            string reasonCode = ReadDeduplicatedString();
+            bool shortLived = ReadBoolean();
+
+            var e = new MSBuildServerLifecycleEventArgs(
+                kind,
+                processId,
+                reason,
+                reasonCode,
+                fields.Message,
+                fields.Importance,
+                shortLived);
+            SetCommonFields(e, fields);
+            e.ProjectFile = fields.ProjectFile;
+
+            return e;
+        }
+
+        // Wire format defined by dotnet/msbuild's own BuildEventArgsWriter/Reader - see dotnet/msbuild#14599.
+        private BuildEventArgs ReadAssemblyResolutionSearchTraceEventArgs()
+        {
+            var fields = ReadBuildEventArgsFields(readImportance: true);
+            var requestedAssemblyName = ReadOptionalString() ?? string.Empty;
+            var targetProcessorArchitecture = ReadOptionalString();
+
+            int count = ReadInt32();
+            var attempts = new AssemblyResolutionSearchAttempt[count];
+            AssemblyResolutionSearchAttempt previous = null;
+            for (int i = 0; i < count; i++)
+            {
+                var unchangedContext = (AssemblyResolutionSearchAttemptContext)_binaryReader.ReadByte();
+                var attempt = new AssemblyResolutionSearchAttempt(
+                    ReadOptionalString(),
+                    (unchangedContext & AssemblyResolutionSearchAttemptContext.SearchPathUnchanged) != 0 ? previous?.SearchPath : ReadOptionalString(),
+                    (unchangedContext & AssemblyResolutionSearchAttemptContext.ParentAssemblyUnchanged) != 0 ? previous?.ParentAssembly : ReadOptionalString(),
+                    ReadOptionalString(),
+                    (AssemblyResolutionSearchResult)ReadInt32(),
+                    ReadOptionalString(),
+                    (unchangedContext & AssemblyResolutionSearchAttemptContext.AssemblyFoldersExUnchanged) != 0 ? (previous?.IsAssemblyFoldersExSearch ?? false) : ReadBoolean());
+                attempts[i] = attempt;
+                previous = attempt;
+            }
+
+            var e = new AssemblyResolutionSearchTraceEventArgs(
+                requestedAssemblyName,
+                targetProcessorArchitecture,
+                attempts,
+                fields.SenderName ?? string.Empty,
+                fields.Importance,
+                fields.Timestamp);
+            SetCommonFields(e, fields);
+            e.ProjectFile = fields.ProjectFile;
+
+            return e;
+        }
+
+        // Wire format defined by dotnet/msbuild's own BuildEventArgsWriter/Reader - see dotnet/msbuild#14601.
+        // Shared by ReadAssemblyConflictDependencyDetailsMessageEventArgs and ReadAssemblyConflictWarningEventArgs below.
+        private AssemblyConflictDependee ReadAssemblyConflictDependee()
+        {
+            var dependeeFullPath = ReadOptionalString();
+            return new(dependeeFullPath ?? string.Empty, ReadStringArray());
+        }
+
+        private AssemblyConflictReferenceDetails ReadAssemblyConflictReferenceDetails()
+        {
+            var fusionName = ReadOptionalString();
+            var fullPath = ReadOptionalString();
+            var isPrimary = ReadBoolean();
+            var isResolved = ReadBoolean();
+            var unresolvedPrimaryItemSpec = ReadOptionalString();
+
+            var primarySourceItemSpecs = ReadStringArray();
+
+            int dependeeCount = ReadInt32();
+            var dependees = dependeeCount == 0 ? Array.Empty<AssemblyConflictDependee>() : new AssemblyConflictDependee[dependeeCount];
+            for (int i = 0; i < dependeeCount; i++)
+            {
+                dependees[i] = ReadAssemblyConflictDependee();
+            }
+
+            return new(
+                fusionName ?? string.Empty,
+                fullPath,
+                isPrimary,
+                isResolved,
+                unresolvedPrimaryItemSpec,
+                primarySourceItemSpecs,
+                dependees);
+        }
+
+        /// <summary>
+        /// Reads a 7-bit encoded count followed by that many deduplicated strings (null read as empty).
+        /// Returns the shared empty array for a zero count; these lists are often empty.
+        /// </summary>
+        private string[] ReadStringArray()
+        {
+            int count = ReadInt32();
+            if (count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var result = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = ReadOptionalString() ?? string.Empty;
+            }
+
+            return result;
+        }
+
+        private BuildEventArgs ReadAssemblyConflictDependencyDetailsMessageEventArgs()
+        {
+            var fields = ReadBuildEventArgsFields(readImportance: true);
+            var victor = ReadAssemblyConflictReferenceDetails();
+            var victim = ReadAssemblyConflictReferenceDetails();
+
+            var e = new AssemblyConflictDependencyDetailsMessageEventArgs(
+                victor,
+                victim,
+                fields.SenderName ?? string.Empty,
+                fields.Importance,
+                fields.Timestamp);
+            SetCommonFields(e, fields);
+            e.ProjectFile = fields.ProjectFile;
+
+            return e;
+        }
+
+        private BuildEventArgs ReadAssemblyConflictWarningEventArgs()
+        {
+            var fields = ReadBuildEventArgsFields();
+            ReadDiagnosticFields(fields);
+
+            var simpleAssemblyName = ReadOptionalString() ?? string.Empty;
+            var lossReason = (AssemblyConflictLossReason)ReadInt32();
+            var victor = ReadAssemblyConflictReferenceDetails();
+            var victim = ReadAssemblyConflictReferenceDetails();
+
+            var e = new AssemblyConflictWarningEventArgs(
+                simpleAssemblyName,
+                lossReason,
+                victor,
+                victim,
+                fields.Code ?? string.Empty,
+                fields.File,
+                fields.LineNumber,
+                fields.ColumnNumber,
+                fields.HelpKeyword,
+                fields.SenderName ?? string.Empty,
+                fields.Timestamp);
+            SetCommonFields(e, fields);
+            e.ProjectFile = fields.ProjectFile;
+
+            return e;
+        }
+
+        private BuildEventArgs ReadLoggersRegisteredEventArgs()
+        {
+            // Registered-loggers event (binary-log format 26). Field order matches dotnet/msbuild's
+            // BuildEventArgsReader.ReadLoggersRegisteredEventArgs; Construction shows the message text.
+            var fields = ReadBuildEventArgsFields();
+
+            int count = ReadInt32();
+            var loggers = new RegisteredLoggerInfo[count];
+            for (int i = 0; i < count; i++)
+            {
+                string loggerName = ReadDeduplicatedString();
+                string parameters = ReadDeduplicatedString();
+
+                LoggerVerbosity? verbosity = null;
+                if (ReadBoolean())
+                {
+                    verbosity = (LoggerVerbosity)ReadInt32();
+                }
+
+                loggers[i] = new RegisteredLoggerInfo(loggerName, ReadStringArray(), verbosity, parameters);
+            }
+
+            var e = new LoggersRegisteredEventArgs(
+                loggers,
+                fields.Message,
+                fields.HelpKeyword,
+                fields.SenderName,
+                fields.Timestamp);
+            SetCommonFields(e, fields);
+
+            return e;
+        }
+
         private BuildEventArgs ReadPropertyReassignmentEventArgs()
         {
             var fields = ReadBuildEventArgsFields(readImportance: true);
@@ -1366,12 +1707,14 @@ namespace Microsoft.Build.Logging.StructuredLogger
                 if (_fileFormatVersion >= 25)
                 {
                     var reassignmentMessage = GetPropertyReassignmentMessage(propertyName, newValue, previousValue, $"{fields.File} ({fields.LineNumber},{fields.ColumnNumber})");
+                    // Keep Location as it was read so that BuildEventArgsWriter writes the same string back.
+                    // Passing the formatted message here made re-written logs carry the whole message in
+                    // the location slot, which MSBuild then appended after "at" when playing them back.
                     var reassignmentEvent = new PropertyReassignmentEventArgs(
                         propertyName,
                         previousValue,
                         newValue,
-                        // the message contains the location
-                        reassignmentMessage,
+                        location,
                         reassignmentMessage);
                     if (fields.File != null)
                     {
@@ -1508,9 +1851,16 @@ namespace Microsoft.Build.Logging.StructuredLogger
         }
 
         private readonly BuildEventArgsFields fields = new BuildEventArgsFields();
+        private bool _commonFieldsPrefetched;
 
         private BuildEventArgsFields ReadBuildEventArgsFields(bool readImportance = false)
         {
+            if (_commonFieldsPrefetched)
+            {
+                _commonFieldsPrefetched = false;
+                return fields;
+            }
+
             BuildEventArgsFieldFlags flags = (BuildEventArgsFieldFlags)ReadInt32();
             var result = fields;
             result.Flags = flags;
@@ -1672,7 +2022,9 @@ namespace Microsoft.Build.Logging.StructuredLogger
             }
             else
             {
-                result.Importance = default;
+                // Writers leave the Importance flag out for Low (the most common value), so a
+                // missing flag means Low, not default(MessageImportance), which is High.
+                result.Importance = MessageImportance.Low;
             }
 
             return result;

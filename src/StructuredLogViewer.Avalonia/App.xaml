@@ -3,6 +3,7 @@
              xmlns:l="clr-namespace:Microsoft.Build.Logging.StructuredLogger;assembly=StructuredLogger"
              xmlns:common="clr-namespace:Microsoft.Build.Logging.StructuredLogger;assembly=StructuredLogViewer.Core"
              xmlns:s="clr-namespace:StructuredLogViewer.Avalonia.Controls;assembly=StructuredLogViewer.Avalonia"
+             xmlns:avalonia="clr-namespace:StructuredLogViewer.Avalonia;assembly=StructuredLogViewer.Avalonia"
              x:Class="StructuredLogViewer.Avalonia.App"
              RequestedThemeVariant="Light"
              Name="MSBuild Structured Log Viewer">
@@ -13,9 +14,123 @@
             <s:ProjectIconConverter x:Key="ProjectIconConverter" />
             <s:NodeLowRelevanceToOpacityConverter x:Key="RelevanceConverter" />
             <s:NodeIsSelectedToColorConverter x:Key="LabelColorConverter" />
+            <s:FolderForegroundConverter x:Key="FolderForegroundConverter" />
+            <s:FolderIconFillConverter x:Key="FolderIconFillConverter" />
+            <s:HighlightedTextBackgroundConverter x:Key="HighlightBackgroundConverter" />
+            <s:FileCopyKindToIconConverter x:Key="FileCopyIconConverter" />
+            <s:NoImportReasonBackgroundConverter x:Key="NoImportReasonBackgroundConverter" />
+
+            <!-- Fluent defaults to 14; WPF uses 12 - controls read this resource directly.
+                 macOS runs SF Pro at 13 (see the font-family comment in Styles.xaml); UiFontSize
+                 is the same knob for our own styles. Use 12 on macOS if switching to Selawik. -->
+            <OnPlatform x:Key="ControlContentThemeFontSize" x:TypeArguments="x:Double" Default="12">
+                <On Options="macOS" Content="13"/>
+            </OnPlatform>
+            <OnPlatform x:Key="UiFontSize" x:TypeArguments="x:Double" Default="12">
+                <On Options="macOS" Content="13"/>
+            </OnPlatform>
+
+            <!-- target framework chip, same values as WPF Generic.xaml -->
+            <SolidColorBrush x:Key="TargetFrameworkBackground">#E5F0E5</SolidColorBrush>
+            <SolidColorBrush x:Key="TargetFrameworkForeground">#274E13</SolidColorBrush>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="/Resources.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="Theme_Background">#EEEEF2</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_WhiteBackground">White</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ToolWindowBackground">WhiteSmoke</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_InfoBarBackground">#FFFFE1</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_InfoBarForeground">Black</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_GrayText">Gray</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ControlBackground">#F0F0F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ControlBorder">#ACACAC</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_Hyperlink">RoyalBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ControlText">Black</SolidColorBrush>
+
+                    <!-- classic WPF button colors (see WPF ThemeManager.UpdateTheme) -->
+                    <SolidColorBrush x:Key="Theme_ButtonBackground">#F0F0F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonBorder">#707070</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonHoverBackground">#BEE6FD</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonHoverBorder">#3C7FB1</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonPressedBackground">#C4E5F6</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonPressedBorder">#2C628B</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TabBackground">#F0F0F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TabHoverBackground">#D8EAF9</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TabSelectedBackground">White</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ScrollBarBackground">#F0F0F0</SolidColorBrush>
+
+                    <!-- plain white text boxes like WPF (Fluent tints them gray at rest) -->
+                    <SolidColorBrush x:Key="TextControlBackground">White</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver">White</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused">White</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TextSelection">#99C9EF</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_EditorSelection">#87CEFA</SolidColorBrush>
+
+                    <!-- node adornments (same values as WPF ThemeManager light theme) -->
+                    <SolidColorBrush x:Key="NuGet">#004880</SolidColorBrush>
+                    <SolidColorBrush x:Key="NoImportFill">BlanchedAlmond</SolidColorBrush>
+
+                    <!-- match WPF: no hover background, LightSkyBlue selection with dark text -->
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver">Transparent</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundPressed">Transparent</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected">LightSkyBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver">LightSkyBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed">LightSkyBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundPointerOver">Black</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundPressed">Black</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelected">Black</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver">Black</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed">Black</SolidColorBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="Theme_Background">#454545</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_WhiteBackground">#303030</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ToolWindowBackground">#303030</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_InfoBarBackground">#202040</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_InfoBarForeground">#E0E0E0</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_GrayText">LightGray</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ControlBackground">#454545</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ControlBorder">#555555</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_Hyperlink">DeepSkyBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ControlText">#E0E0E0</SolidColorBrush>
+
+                    <SolidColorBrush x:Key="Theme_ButtonBackground">#3F3F46</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonBorder">#666666</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonHoverBackground">#3B5464</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonHoverBorder">#36A2DB</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonPressedBackground">#2D4A5E</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ButtonPressedBorder">#36A2DB</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TabBackground">#3F3F46</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TabHoverBackground">#3B5464</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TabSelectedBackground">#303030</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_ScrollBarBackground">#3E3E42</SolidColorBrush>
+
+                    <!-- text boxes match the dark editor background -->
+                    <SolidColorBrush x:Key="TextControlBackground">#303030</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver">#303030</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused">#303030</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_TextSelection">#264F78</SolidColorBrush>
+                    <SolidColorBrush x:Key="Theme_EditorSelection">#264F78</SolidColorBrush>
+
+                    <!-- node adornments (same values as WPF ThemeManager dark theme) -->
+                    <SolidColorBrush x:Key="NuGet">DeepSkyBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="NoImportFill">#474138</SolidColorBrush>
+
+                    <!-- match WPF dark theme: SlateBlue selection, no hover background -->
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver">Transparent</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundPressed">Transparent</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected">SlateBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver">SlateBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed">SlateBlue</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundPointerOver">#E0E0E0</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundPressed">#E0E0E0</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelected">White</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver">White</SolidColorBrush>
+                    <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed">White</SolidColorBrush>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Application.Resources>
     
@@ -24,54 +139,59 @@
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
         <StyleInclude Source="/Styles.xaml" />
         
+        <!-- keep in sync with the WPF NodeIcon style (Generic.xaml) so row heights match -->
         <Style Selector="Rectangle.nodeIcon">
             <Setter Property="Width" Value="14" />
-            <Setter Property="Height" Value="12" />
-            <Setter Property="Margin" Value="4,1,6,1" />
+            <Setter Property="Height" Value="11" />
+            <Setter Property="Margin" Value="3,3,6,3" />
             <Setter Property="StrokeThickness" Value="1" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
 
         <Style Selector="Image.projectNodeIcon">
             <Setter Property="Width" Value="16" />
             <Setter Property="Height" Value="16" />
-            <Setter Property="Margin" Value="3,1,6,1" />
+            <Setter Property="Margin" Value="2,2,5,2" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
         <Style Selector="TextBlock.nodeBeforeText">
-            <Setter Property="Margin" Value="0,1,0,1" />
+            <Setter Property="Margin" Value="0" />
         </Style>
 
         <Style Selector="TextBlock.nodeText">
-            <Setter Property="Margin" Value="0,1,8,1" />
+            <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
     </Application.Styles>
+
+    <NativeDock.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="New Instance" Command="{x:Static avalonia:MacOsAppBundleRunner.NewInstanceCommand}"/>
+        </NativeMenu>
+    </NativeDock.Menu>
 
     <Application.DataTemplates>
 
         <TreeDataTemplate DataType="{x:Type l:Folder}"
                           ItemsSource="{Binding Children}">
-            <StackPanel Orientation="Horizontal">
+            <StackPanel Orientation="Horizontal"
+                        Name="folderRoot"
+                        Opacity="{Binding IsLowRelevance, Converter={StaticResource RelevanceConverter}}">
                 <Rectangle Name="icon"
                            Classes="nodeIcon"
                            Stroke="{StaticResource FolderStroke}"
-                           Fill="{StaticResource ClosedFolderBrush}" />
+                           Fill="{Binding Name, Converter={StaticResource FolderIconFillConverter}}" />
                 <TextBlock Name="nameText"
                            Classes="nodeText"
-                           Text="{Binding Name}"
-                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={x:Static Brushes.DarkGoldenrod}}" />
+                           Text="{Binding Name}">
+                    <TextBlock.Foreground>
+                        <MultiBinding Converter="{StaticResource FolderForegroundConverter}">
+                            <Binding Path="IsSelected" />
+                            <Binding Path="Name" />
+                        </MultiBinding>
+                    </TextBlock.Foreground>
+                </TextBlock>
             </StackPanel>
-            <!--<DataTrigger Binding="{Binding Name}"
-                             Value="DoubleWrites">
-                    <Setter TargetName="nameText"
-                            Property="Foreground"
-                            Value="Red" />
-                    <Setter TargetName="icon"
-                            Property="Fill"
-                            Value="{StaticResource ErrorBrush}" />
-                </DataTrigger>
-            </TreeDataTemplate.Triggers>-->
         </TreeDataTemplate>
 
         <TreeDataTemplate DataType="{x:Type l:Project}"
@@ -85,7 +205,30 @@
                     </Image.Source>
                 </Image>
                 <TextBlock Classes="nodeText"
-                           Text="{Binding Name}" />
+                           Text="{Binding Name}"
+                           ToolTip.Tip="{Binding ToolTip}" />
+                <TextBlock Text="{Binding AdornmentString}"
+                           Margin="6,0,0,0"
+                           Padding="2,0,2,0"
+                           FontSize="10"
+                           LineHeight="14"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TargetFrameworkForeground}"
+                           Background="{DynamicResource TargetFrameworkBackground}"
+                           IsVisible="{Binding AdornmentString, Converter={StaticResource StringEmptinessToVisibilityConverter}, ConverterParameter=Invert}" />
+                <s:NodeHyperlinkControl Classes="nodeText"
+                                        Margin="6,0,0,0"
+                                        Text="{Binding TargetsDisplayText}"
+                                        Foreground="{StaticResource TargetStroke}"
+                                        ToolTip.Tip="Initial targets"
+                                        IsVisible="{Binding TargetsDisplayText, Converter={StaticResource StringEmptinessToVisibilityConverter}, ConverterParameter=Invert}" />
+                <s:NodeHyperlinkControl Classes="nodeText"
+                                        Margin="6,0,0,0"
+                                        Text="{Binding EvaluationText}"
+                                        HyperlinkKind="Evaluation"
+                                        Opacity="0.5"
+                                        ToolTip.Tip="Navigate to the evaluation for this project"
+                                        IsVisible="{Binding EvaluationText, Converter={StaticResource StringEmptinessToVisibilityConverter}, ConverterParameter=Invert}" />
             </StackPanel>
         </TreeDataTemplate>
 
@@ -100,7 +243,22 @@
                     </Image.Source>
                 </Image>
                 <TextBlock Classes="nodeText"
-                           Text="{Binding Name}" />
+                           Text="{Binding Name}"
+                           ToolTip.Tip="{Binding ToolTip}" />
+                <TextBlock Text="{Binding AdornmentString}"
+                           Margin="6,0,0,0"
+                           Padding="2,0,2,0"
+                           FontSize="10"
+                           LineHeight="14"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TargetFrameworkForeground}"
+                           Background="{DynamicResource TargetFrameworkBackground}"
+                           IsVisible="{Binding AdornmentString, Converter={StaticResource StringEmptinessToVisibilityConverter}, ConverterParameter=Invert}" />
+                <TextBlock Text="{Binding EvaluationText}"
+                           Margin="6,0,0,0"
+                           Opacity="0.5"
+                           ToolTip.Tip="Evaluation Id"
+                           IsVisible="{Binding EvaluationText, Converter={StaticResource StringEmptinessToVisibilityConverter}, ConverterParameter=Invert}" />
             </StackPanel>
         </TreeDataTemplate>
 
@@ -119,6 +277,16 @@
                            Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={StaticResource TargetStroke}}" />
                 <TextBlock Classes="nodeText"
                            Text="{Binding Name}" />
+                <TextBlock Name="duration"
+                           Classes="nodeText"
+                           Text="{Binding DurationText}"
+                           ToolTip.Tip="{Binding ToolTip}"
+                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={x:Static Brushes.LightGray}}" />
+                <s:NodeHyperlinkControl Name="hyperlink"
+                                        Classes="nodeText"
+                                        Text="{Binding ParentTargetText}"
+                                        Foreground="{StaticResource TargetStroke}"
+                                        ToolTip.Tip="{Binding ParentTargetTooltip}" />
             </StackPanel>
         </TreeDataTemplate>
 
@@ -130,6 +298,14 @@
                            Fill="{StaticResource TargetBrush}" />
                 <TextBlock Classes="nodeText"
                            Text="{Binding Name}" />
+                <TextBlock Name="duration"
+                           Classes="nodeText"
+                           Text="{Binding DurationText}"
+                           ToolTip.Tip="{Binding ToolTip}"
+                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={x:Static Brushes.LightGray}}" />
+                <s:NodeHyperlinkControl Classes="nodeText"
+                                        Text=" → Show"
+                                        Foreground="LightBlue" />
             </StackPanel>
         </DataTemplate>
 
@@ -149,21 +325,52 @@
                 <TextBlock Name="duration"
                            Classes="nodeText"
                            Text="{Binding DurationText}"
+                           ToolTip.Tip="{Binding ToolTip}"
                            Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={x:Static Brushes.LightGray}}" />
+            </StackPanel>
+        </TreeDataTemplate>
+
+        <TreeDataTemplate DataType="{x:Type l:TaskParameterItem}"
+                          ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal">
+                <Path Name="icon"
+                      Data="{StaticResource AddItemGeometry}"
+                      VerticalAlignment="Center"
+                      Width="14"
+                      Height="11"
+                      Margin="3,3,6,3"
+                      StrokeThickness="1"
+                      Stroke="{StaticResource ItemStroke}"
+                      Fill="{StaticResource ItemBrush}" />
+                <TextBlock Name="label"
+                           Classes="nodeBeforeText"
+                           Text="Add Item "
+                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={StaticResource AddItemStroke}}" />
+                <TextBlock Text="{Binding Name}"
+                           Classes="nodeText" />
+                <TextBlock Name="parameterName"
+                           Text="{Binding ParameterName}"
+                           Foreground="Gray"
+                           Margin="16,0,0,0" />
             </StackPanel>
         </TreeDataTemplate>
 
         <TreeDataTemplate DataType="{x:Type l:AddItem}"
                           ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">
-                <Rectangle Name="icon"
-                           Classes="nodeIcon"
-                           Stroke="{StaticResource ItemStroke}"
-                           Fill="{StaticResource ItemBrush}" />
+                <Path Name="icon"
+                      Data="{StaticResource AddItemGeometry}"
+                      VerticalAlignment="Center"
+                      Width="14"
+                      Height="11"
+                      Margin="3,3,6,3"
+                      StrokeThickness="1"
+                      Stroke="{StaticResource ItemStroke}"
+                      Fill="{StaticResource ItemBrush}" />
                 <TextBlock Name="label"
                            Classes="nodeBeforeText"
                            Text="Add Item "
-                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={x:Static Brushes.Teal}}" />
+                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={StaticResource AddItemStroke}}" />
                 <TextBlock Text="{Binding Name}"
                            Classes="nodeText" />
             </StackPanel>
@@ -172,15 +379,29 @@
         <TreeDataTemplate DataType="{x:Type l:RemoveItem}"
                           ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">
-                <Rectangle Name="icon"
-                           Classes="nodeIcon"
-                           Stroke="{StaticResource ItemStroke}"
-                           Fill="{StaticResource ItemBrush}" />
+                <Path Name="icon"
+                      Data="{StaticResource RemoveItemGeometry}"
+                      VerticalAlignment="Center"
+                      Width="14"
+                      Height="11"
+                      Margin="3,3,6,3"
+                      StrokeThickness="1"
+                      Stroke="{StaticResource ItemStroke}"
+                      Fill="{StaticResource ItemBrush}" />
                 <TextBlock Name="label"
                            Classes="nodeBeforeText"
                            Text="Remove Item "
-                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={x:Static Brushes.Teal}}"/>
+                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={StaticResource AddItemStroke}}"/>
                 <TextBlock Text="{Binding Name}"
+                           Classes="nodeText" />
+            </StackPanel>
+        </TreeDataTemplate>
+
+        <TreeDataTemplate DataType="{x:Type l:FileCopy}"
+                          ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal">
+                <ContentPresenter Content="{Binding Kind, Converter={StaticResource FileCopyIconConverter}}" />
+                <TextBlock Text="{Binding ShortenedName}"
                            Classes="nodeText" />
             </StackPanel>
         </TreeDataTemplate>
@@ -200,16 +421,25 @@
         <TreeDataTemplate DataType="{x:Type l:Package}"
                           ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">
-                <Rectangle Name="icon"
-                           Classes="nodeIcon"
-                           Stroke="{StaticResource ItemStroke}"
-                           Fill="{StaticResource ItemBrush}" />
+                <Path Data="{StaticResource NuGetGeometry}"
+                      Stroke="{DynamicResource NuGet}"
+                      VerticalAlignment="Center"
+                      StrokeThickness="1"
+                      Width="16"
+                      Height="16"
+                      Margin="1,2,0,2"
+                      Fill="{DynamicResource NuGet}" />
                 <TextBlock Text="{Binding ShortenedName}"
-                           Classes="nodeText" />
+                           Margin="6,0,0,0"
+                           VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Version}"
-                           Classes="nodeText" />
+                           Margin="6,0,0,0"
+                           Foreground="{StaticResource PropertyStroke}"
+                           VerticalAlignment="Center" />
                 <TextBlock Text="{Binding VersionSpec}"
-                           Classes="nodeText" />
+                           Margin="6,0,0,0"
+                           Foreground="{StaticResource ImportStroke}"
+                           VerticalAlignment="Center" />
             </StackPanel>
         </TreeDataTemplate>
 
@@ -218,7 +448,7 @@
                 <Rectangle Name="icon"
                            Classes="nodeIcon"
                            Stroke="{StaticResource MetadataStroke}"
-                           Fill="{StaticResource ItemBrush}" />
+                           Fill="{StaticResource MetadataBrush}" />
                 <TextBlock Name="label"
                            Classes="nodeBeforeText"
                            Text="{Binding NameAndEquals, Mode=OneTime}"
@@ -255,6 +485,25 @@
             </StackPanel>
         </TreeDataTemplate>
 
+        <DataTemplate DataType="{x:Type l:TaskParameterProperty}">
+            <StackPanel Orientation="Horizontal">
+                <Rectangle Name="icon"
+                           Classes="nodeIcon"
+                           Stroke="{StaticResource PropertyStroke}"
+                           Fill="{StaticResource PropertyBrush}" />
+                <TextBlock Name="label"
+                           Classes="nodeBeforeText"
+                           Text="{Binding NameAndEquals, Mode=OneTime}"
+                           Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={StaticResource PropertyStroke}}" />
+                <TextBlock Text="{Binding ShortenedValue}"
+                           Classes="nodeText" />
+                <TextBlock Name="parameterName"
+                           Text="{Binding ParameterName}"
+                           Foreground="Gray"
+                           Margin="16,0,0,0" />
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate DataType="{x:Type l:Property}">
             <StackPanel Orientation="Horizontal">
                 <Rectangle Name="icon"
@@ -284,7 +533,26 @@
             </StackPanel>
         </TreeDataTemplate>
 
-        <DataTemplate DataType="{x:Type l:Message}">
+        <TreeDataTemplate DataType="{x:Type l:TimedMessage}"
+                          ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal">
+                <Rectangle Name="icon"
+                           Classes="nodeIcon"
+                           Stroke="{StaticResource MessageStroke}"
+                           Fill="{StaticResource MessageBrush}" />
+                <TextBlock Name="timeStamp"
+                           Text="{Binding TimestampText}"
+                           Opacity="0.3"
+                           Margin="0,0,8,0" />
+                <TextBlock Name="messageText"
+                           Classes="nodeText"
+                           Text="{Binding ShortenedText}"
+                           Opacity="{Binding IsLowRelevance, Converter={StaticResource RelevanceConverter}}" />
+            </StackPanel>
+        </TreeDataTemplate>
+
+        <TreeDataTemplate DataType="{x:Type l:Message}"
+                          ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">
                 <Rectangle Name="icon"
                            Classes="nodeIcon"
@@ -295,7 +563,21 @@
                            Text="{Binding ShortenedText}"
                            Opacity="{Binding IsLowRelevance, Converter={StaticResource RelevanceConverter}}" />
             </StackPanel>
-        </DataTemplate>
+        </TreeDataTemplate>
+
+        <TreeDataTemplate DataType="{x:Type l:MSBuildServerNode}"
+                          ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal">
+                <Rectangle Name="icon"
+                           Classes="nodeIcon"
+                           Stroke="{StaticResource MSBuildServerStroke}"
+                           Fill="{StaticResource MSBuildServerBrush}" />
+                <TextBlock Name="messageText"
+                           Classes="nodeText"
+                           Text="{Binding ShortenedText}"
+                           Opacity="{Binding IsLowRelevance, Converter={StaticResource RelevanceConverter}}" />
+            </StackPanel>
+        </TreeDataTemplate>
         
         <TreeDataTemplate DataType="{x:Type l:Import}"
                           ItemsSource="{Binding Children}">
@@ -338,7 +620,8 @@
                            Text="{Binding Location}" />
                 <TextBlock x:Name="reason"
                            Classes="nodeText"
-                           Text="{Binding Reason}" />
+                           Text="{Binding Reason}"
+                           Background="{Binding IsSelected, Converter={StaticResource NoImportReasonBackgroundConverter}}" />
             </StackPanel>
         </TreeDataTemplate>
 
@@ -366,7 +649,8 @@
             </StackPanel>
         </DataTemplate>
         
-        <DataTemplate DataType="{x:Type l:Error}">
+        <TreeDataTemplate DataType="{x:Type l:Error}"
+                          ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">
                 <Rectangle Name="icon"
                            Classes="nodeIcon"
@@ -377,9 +661,23 @@
                            Text="{Binding}"
                            Foreground="{Binding IsSelected, Converter={StaticResource LabelColorConverter}, ConverterParameter={StaticResource ErrorStroke}}" />
             </StackPanel>
-        </DataTemplate>
+        </TreeDataTemplate>
 
-        <DataTemplate DataType="{x:Type l:Warning}">
+        <TreeDataTemplate DataType="{x:Type l:CriticalBuildMessage}"
+                          ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal">
+                <Rectangle Name="icon"
+                           Classes="nodeIcon"
+                           Stroke="{StaticResource WarningStroke}"
+                           Fill="{StaticResource WarningBrush}" />
+                <TextBlock Name="text"
+                           Classes="nodeText"
+                           Text="{Binding}" />
+            </StackPanel>
+        </TreeDataTemplate>
+
+        <TreeDataTemplate DataType="{x:Type l:Warning}"
+                          ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">
                 <Rectangle Name="icon"
                            Classes="nodeIcon"
@@ -388,14 +686,14 @@
                 <TextBlock Classes="nodeText"
                            Text="{Binding}" />
             </StackPanel>
-        </DataTemplate>
+        </TreeDataTemplate>
 
         <DataTemplate DataType="{x:Type l:Note}">
             <StackPanel Orientation="Horizontal">
                 <Border BorderBrush="LightGray"
                         BorderThickness="1"
-                        Margin="4"
-                        Background="LightYellow"
+                        Margin="3"
+                        Background="{DynamicResource Theme_InfoBarBackground}"
                         Padding="6">
                     <TextBlock Text="{Binding Text}"
                                Foreground="Gray"
@@ -413,6 +711,9 @@
                            Fill="{StaticResource MessageBrush}" />
                 <TextBlock Name="messageText"
                            Text="{Binding Name}" />
+                <TextBlock Text="{Binding SourceFilePath}"
+                           Opacity="0.4"
+                           Margin="8,0,0,0" />
             </StackPanel>
         </TreeDataTemplate>
 
@@ -441,7 +742,7 @@
                         <DataTemplate DataType="{x:Type l:HighlightedText}">
                             <TextBlock Classes="nodeBeforeText"
                                        Foreground="Black"
-                                       Background="Yellow"
+                                       Background="{Binding Style, Converter={StaticResource HighlightBackgroundConverter}}"
                                        Text="{Binding Text}" />
                         </DataTemplate>
                         <DataTemplate DataType="x:Object">
@@ -459,17 +760,19 @@
         </TreeDataTemplate>
 
         <DataTemplate DataType="{x:Type common:WelcomeScreen}">
-            <Grid Name="welcomeScreen">
-                <TextBlock Text="{Binding Version}"
+            <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto">
+            <DockPanel Name="welcomeScreen">
+                <TextBlock DockPanel.Dock="Top"
+                           Text="{Binding Version}"
                            Foreground="Gray"
                            FontSize="16"
-                           Margin="20"
+                           Margin="20,10"
                            HorizontalAlignment="Right"
                            VerticalAlignment="Top" />
                 <Grid HorizontalAlignment="Center"
                       VerticalAlignment="Center">
-                    <Rectangle Fill="Black" />
-                    <Grid Background="White"
+                    <Grid Background="{DynamicResource Theme_WhiteBackground}"
                           RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                         <TextBlock Name="customMessage"
                                    Grid.Row="0"
@@ -477,10 +780,8 @@
                                    Foreground="Red"
                                    Margin="10"
                                    TextWrapping="Wrap"
+                                   IsVisible="{Binding Message, Converter={StaticResource StringEmptinessToVisibilityConverter}, ConverterParameter=Invert}"
                                    Text="{Binding Message}" />
-                        <!--
-                                   IsVisible="{Binding Message, Converter={StaticResource StringEmptinessToVisibilityConverter}}"
-                        -->
                         <Grid Name="openLogOrProjectCompartment"
                               Grid.Row="1"
                               ColumnDefinitions="Auto,Auto">
@@ -592,22 +893,33 @@
                             </Expander>
                         </Grid>
                         <StackPanel Grid.Row="4">
-                            <CheckBox Content="Enable tree virtualization (faster, but may cause hangs)"
-                                      Margin="10,0,10,10"
-                                      IsChecked="{Binding EnableVirtualization}"
-                                      ToolTip.Tip="Disable virtualization if you're experiencing hangs or deadlocks when scrolling the tree" />
+                            <!-- WPF has an "Enable tree virtualization" checkbox here;
+                                 Avalonia's TreeView has no virtualization to toggle:
+                                 VirtualizingStackPanel would only virtualize the root level
+                                 and breaks AutoScrollToSelectedItem (needed for scroll-to-
+                                 search-result), see AvaloniaUI/Avalonia#10985. Real
+                                 virtualization requires migrating to TreeDataGrid. -->
                             <!--<CheckBox Content="Display all targets directly under the project (flattened in temporal order)"
                                       Margin="10,0,10,10"
-                                      IsChecked="{Binding ParentAllTargetsUnderProject}" 
+                                      IsChecked="{Binding ParentAllTargetsUnderProject}"
                                       ToolTip.Tip="Linearize/flatten all targets under the project instead of parenting targets under their dependency target"/>-->
                             <CheckBox Content="Mark search results with a dot in the main tree"
                                       Margin="10,0,10,10"
-                                      IsChecked="{Binding MarkResultsInTree}" 
+                                      IsChecked="{Binding MarkResultsInTree}"
                                       ToolTip.Tip="Mark tree nodes that appear in search results with a dot"/>
+                            <CheckBox Content="Show project configuration and platform"
+                                      Margin="10,0,10,10"
+                                      IsChecked="{Binding ShowConfigurationAndPlatform}"
+                                      ToolTip.Tip="Show project Configuration and Platform property values if available" />
+                            <CheckBox Content="Dark Theme"
+                                      Margin="10,0,10,10"
+                                      IsChecked="{Binding UseDarkTheme}"
+                                      ToolTip.Tip="Use dark theme" />
                         </StackPanel>
                     </Grid>
                 </Grid>
-            </Grid>
+            </DockPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type s:BuildParametersScreen}">
@@ -626,7 +938,7 @@
                                   ToolTip.Tip="Select MSBuild toolset to use for building"
                                   Height="28"
                                   Margin="4,4,0,4"/>
-                        <Button Command="{Binding BrowseForMSBuildAsync}"
+                        <Button Command="{Binding BrowseForMSBuildCommand}"
                                 Width="28"
                                 Height="28"
                                 ToolTip.Tip="Browse for custom MSBuild file location..."
@@ -635,15 +947,15 @@
                                 <Rectangle Width="2"
                                            Height="2"
                                            Margin="2"
-                                           Fill="Black" />
+                                           Fill="{DynamicResource Theme_InfoBarForeground}" />
                                 <Rectangle Width="2"
                                            Height="2"
                                            Margin="0,2,2,2"
-                                           Fill="Black" />
+                                           Fill="{DynamicResource Theme_InfoBarForeground}" />
                                 <Rectangle Width="2"
                                            Height="2"
                                            Margin="0,2,2,2"
-                                           Fill="Black" />
+                                           Fill="{DynamicResource Theme_InfoBarForeground}" />
                             </StackPanel>
                         </Button>
                         <TextBlock Text="{Binding PrefixArguments}"
@@ -704,14 +1016,19 @@
                            HorizontalAlignment="Center"
                            TextWrapping="Wrap" />
                 <ProgressBar Grid.Row="1"
-                             Value="100"
+                             IsIndeterminate="{Binding IsIndeterminate}"
+                             Value="{Binding Value}"
+                             Minimum="0"
+                             Maximum="1"
                              HorizontalAlignment="Center"
                              Width="200"
                              Height="23"
                              Margin="10" />
-                <!--TODO:
-                IsIndeterminate="True"
-                -->
+                <TextBlock Name="buffer"
+                           Grid.Row="2"
+                           Text="{Binding BufferText}"
+                           HorizontalAlignment="Center"
+                           TextWrapping="Wrap" />
                 <StackPanel Grid.Row="2"
                             Margin="40"
                             IsVisible="{Binding ShowCommandLine}">
@@ -721,7 +1038,7 @@
                              IsReadOnly="True"
                              TextWrapping="Wrap"
                              AcceptsReturn="True"
-                             Background="#E0E0E0"
+                             Background="{DynamicResource Theme_ControlBackground}"
                              MinHeight="23" />
                 </StackPanel>
             </Grid>

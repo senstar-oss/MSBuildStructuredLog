@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using FluentAssertions;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Logging;
 using Microsoft.Build.Logging.StructuredLogger;
+using Microsoft.Build.Shared;
 using StructuredLogger.Tests;
 using Xunit;
 using Xunit.Abstractions;
@@ -156,6 +158,178 @@ namespace Microsoft.Build.UnitTests
             // If this assertation complicates development - it can possibly be removed
             // The structured equality above should be enough.
             AssertFilesAreBinaryEqualAfterUnpack(binLog, replayedBinlog);
+        }
+
+        [Fact]
+        public void Replay_EventFilter_ProducesAValidCompactBinlog()
+        {
+            var metadataSeen = new List<BinaryLogEventMetadata>();
+            var reader = new BinLogReader
+            {
+                EventFilter = metadata =>
+                {
+                    metadataSeen.Add(metadata);
+                    return metadata.BuildEventContext == null ||
+                           metadata.BuildEventContext.ProjectContextId == 101 ||
+                           metadata.OriginalBuildEventContext?.ProjectContextId == 101;
+                }
+            };
+
+            string outputPath = GetTestFile("filtered-replay.binlog");
+            File.Delete(outputPath);
+
+            var outputLogger = new BinaryLogger
+            {
+                Parameters = $"LogFile={outputPath};OmitInitialInfo",
+                CollectProjectImports = BinaryLogger.ProjectImportsCollectionMode.None,
+            };
+
+            outputLogger.Initialize(reader);
+            using (var input = CreateFilteredReplayStream())
+            {
+                reader.Replay(input);
+            }
+            outputLogger.Shutdown();
+
+            metadataSeen.Should().Contain(metadata =>
+                metadata.RecordKind == BinaryLogRecordKind.Warning &&
+                metadata.BuildEventContext != null &&
+                metadata.BuildEventContext.ProjectContextId == 202);
+            metadataSeen.Should().Contain(metadata =>
+                metadata.RecordKind == BinaryLogRecordKind.TargetSkipped &&
+                metadata.OriginalBuildEventContext != null &&
+                metadata.OriginalBuildEventContext.ProjectContextId == 101);
+
+            var replayedEvents = new List<BuildEventArgs>();
+            var outputReader = new BinLogReader();
+            outputReader.AnyEventRaised += (_, args) => replayedEvents.Add(args);
+            outputReader.Replay(outputPath);
+
+            replayedEvents.Should().Contain(e =>
+                e.GetType() == typeof(BuildMessageEventArgs) &&
+                e.Message == "selected message");
+            replayedEvents.Should().NotContain(e => e is BuildWarningEventArgs);
+            replayedEvents.Should().ContainSingle(e => e is TargetSkippedEventArgs);
+
+            var replayedStrings = new List<string>();
+            var recordReader = new BinLogReader();
+            recordReader.OnStringRead += (text, _) => replayedStrings.Add(text);
+            using (var file = File.OpenRead(outputPath))
+            using (var gzip = new System.IO.Compression.GZipStream(
+                file,
+                System.IO.Compression.CompressionMode.Decompress))
+            using (var buffered = new BufferedStream(gzip, 32768))
+            {
+                recordReader.ReadRecordsFromDecompressedStream(buffered, includeAuxiliaryRecords: true)
+                    .ToList();
+            }
+
+            replayedStrings.Should().NotContain("excluded warning");
+            replayedStrings.Should().NotContain("WARN");
+        }
+
+        [Fact]
+        public void Replay_EventFilter_PreservesTruncationRecoveryWhenRejectingEvents()
+        {
+            using var stream = CreateBinlogStream(withEndOfFileMarker: false);
+
+            var reader = new BinLogReader
+            {
+                EventFilter = _ => false,
+            };
+
+            Action replay = () => reader.Replay(stream);
+
+            replay.Should().NotThrow();
+            reader.HasEncounteredTruncation.Should().BeTrue();
+        }
+
+        [Fact]
+        public void Read_EventFilter_PreservesTruncationRecoveryInsideRejectedEvent()
+        {
+            byte[] full = WriteEventRecords(count: 6, withEndOfFileMarker: false);
+            byte[] truncated = full.Take(full.Length / 2).ToArray();
+
+            var memoryStream = new MemoryStream(truncated);
+            var binaryReader = new BinaryReader(memoryStream);
+            using var reader = new Logging.StructuredLogger.BuildEventArgsReader(
+                binaryReader,
+                BinaryLogger.FileFormatVersion);
+
+            Action read = () =>
+            {
+                while (reader.Read(_ => false) != null)
+                {
+                }
+            };
+
+            read.Should().NotThrow();
+            reader.ReachedEndOfStreamPrematurely.Should().BeTrue();
+        }
+
+        [Fact]
+        public void Replay_EventFilter_RetainsRequiredCulturePreamble()
+        {
+            using var stream = CreateCulturePreambleStream();
+            AssertCulturePreambleRetained(stream);
+        }
+
+        [Fact]
+        public void Replay_EventFilter_RetainsRequiredCulturePreambleForLegacyFormat()
+        {
+            using var stream = CreateCulturePreambleStream(fileFormatVersion: 14);
+            AssertCulturePreambleRetained(stream);
+        }
+
+        private static void AssertCulturePreambleRetained(Stream stream)
+        {
+            var replayedEvents = new List<BuildEventArgs>();
+            var reader = new BinLogReader
+            {
+                EventFilter = _ => false,
+            };
+            reader.AnyEventRaised += (_, args) => replayedEvents.Add(args);
+
+            reader.Replay(stream);
+
+            var cultureMessages = replayedEvents
+                .OfType<BuildMessageEventArgs>()
+                .Where(message =>
+                    message.SenderName == "BinaryLogger" &&
+                    message.Message.StartsWith("CurrentUICulture", StringComparison.Ordinal))
+                .ToList();
+            cultureMessages.Should().ContainSingle();
+        }
+
+        [Fact]
+        public void Replay_EventFilter_PropagatesFilterExceptionsWithoutLeakingWorkers()
+        {
+            var expected = new InvalidOperationException("filter failed");
+            ThreadPool.GetAvailableThreads(out int availableWorkersBefore, out _);
+
+            for (int i = 0; i < 8; i++)
+            {
+                using var stream = CreateFilteredReplayStream();
+                var reader = new BinLogReader
+                {
+                    EventFilter = _ => throw expected,
+                };
+
+                Action replay = () => reader.Replay(stream);
+
+                replay.Should().Throw<BinaryLogEventFilterException>()
+                    .Which.InnerException.Should().BeSameAs(expected);
+            }
+
+            bool workersReleased = SpinWait.SpinUntil(
+                () =>
+                {
+                    ThreadPool.GetAvailableThreads(out int availableWorkersAfter, out _);
+                    return availableWorkersAfter >= availableWorkersBefore;
+                },
+                TimeSpan.FromSeconds(5));
+
+            workersReleased.Should().BeTrue("filter failures must not leave replay workers blocked");
         }
 
         private static void AssertFilesAreBinaryEqualAfterUnpack(string firstPath, string secondPath)
@@ -437,6 +611,773 @@ namespace Microsoft.Build.UnitTests
 
             // There is nothing else in the stream
             memoryStream.Position.Should().Be(length);
+        }
+
+        // ---------------------------------------------------------------------------------------
+        // Binlog format v28: structured RAR diagnostic events (dotnet/msbuild#14599, #14601).
+        //
+        // The three *_Deserializes tests below feed hand-written bytes to the reader, using
+        // fileFormatVersion 9 to keep the framing plain (pre-length-prefixing, pre-string-
+        // deduplication). They pin the field order independently of our own writer. The
+        // *_RoundTrips tests after them go through BuildEventArgsWriter at the current format
+        // version, so string deduplication and record length prefixes are covered too.
+        // ---------------------------------------------------------------------------------------
+
+        [Fact]
+        public void AssemblyResolutionSearchTrace_Deserializes()
+        {
+            var memoryStream = new MemoryStream();
+            var binaryWriter = new BinaryWriter(memoryStream);
+
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)BinaryLogRecordKind.AssemblyResolutionSearchTrace);
+
+            // ReadBuildEventArgsFields(readImportance: true): no flags set, but fileFormatVersion(9) < 13
+            // means Importance is read unconditionally regardless of flags.
+            Serialization.Write7BitEncodedInt(binaryWriter, 0 /* BuildEventArgsFieldFlags.None */);
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)MessageImportance.Normal);
+
+            binaryWriter.WriteOptionalString("MyAssembly, Version=1.0.0.0");
+            binaryWriter.WriteOptionalString("MSIL");
+
+            Serialization.Write7BitEncodedInt(binaryWriter, 2); // SearchAttempts.Count
+
+            // Attempt 1: considered and rejected (file not found).
+            binaryWriter.Write((byte)0); // AssemblyResolutionSearchAttemptContext.None
+            binaryWriter.WriteOptionalString(@"C:\libs\MyAssembly.dll");
+            binaryWriter.WriteOptionalString(@"C:\libs");
+            binaryWriter.WriteOptionalString(null); // ParentAssembly
+            binaryWriter.WriteOptionalString(null); // AssemblyName
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)AssemblyResolutionSearchResult.FileNotFound);
+            binaryWriter.WriteOptionalString("MSIL");
+            binaryWriter.Write(false); // IsAssemblyFoldersExSearch
+
+            // Attempt 2: fusion name mismatch, same search path/parent/AssemblyFoldersEx as attempt 1 -
+            // exercises the reader's "unchanged, inherit from previous attempt" fallback.
+            binaryWriter.Write((byte)(AssemblyResolutionSearchAttemptContext.SearchPathUnchanged
+                | AssemblyResolutionSearchAttemptContext.ParentAssemblyUnchanged
+                | AssemblyResolutionSearchAttemptContext.AssemblyFoldersExUnchanged));
+            binaryWriter.WriteOptionalString(@"C:\other\MyAssembly.dll");
+            binaryWriter.WriteOptionalString("MyAssembly, Version=2.0.0.0");
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)AssemblyResolutionSearchResult.FusionNamesDidNotMatch);
+            binaryWriter.WriteOptionalString("MSIL");
+
+            memoryStream.Position = 0;
+            var binaryReader = new BinaryReader(memoryStream);
+            using var reader = new Logging.StructuredLogger.BuildEventArgsReader(binaryReader, fileFormatVersion: 9);
+
+            var result = reader.Read();
+
+            reader.LastRecordKind.Should().Be(BinaryLogRecordKind.AssemblyResolutionSearchTrace);
+            var searchTrace = result.Should().BeOfType<AssemblyResolutionSearchTraceEventArgs>().Subject;
+            searchTrace.RequestedAssemblyName.Should().Be("MyAssembly, Version=1.0.0.0");
+            searchTrace.TargetProcessorArchitecture.Should().Be("MSIL");
+            searchTrace.SearchAttempts.Should().SatisfyRespectively(
+                attempt1 =>
+                {
+                    attempt1.FileNameAttempted.Should().Be(@"C:\libs\MyAssembly.dll");
+                    attempt1.Result.Should().Be(AssemblyResolutionSearchResult.FileNotFound);
+                },
+                attempt2 =>
+                {
+                    attempt2.AssemblyName.Should().Be("MyAssembly, Version=2.0.0.0");
+                    attempt2.Result.Should().Be(AssemblyResolutionSearchResult.FusionNamesDidNotMatch);
+                    attempt2.SearchPath.Should().Be(@"C:\libs", "unchanged from attempt 1, not re-written on the wire");
+                    attempt2.ParentAssembly.Should().BeNull("unchanged from attempt 1, not re-written on the wire");
+                    attempt2.IsAssemblyFoldersExSearch.Should().BeFalse("unchanged from attempt 1, not re-written on the wire");
+                });
+        }
+
+        private static void WriteConflictReferenceDetails(BinaryWriter writer, string fusionName, string fullPath, bool isPrimary, bool isResolved, params (string DependeeFullPath, string[] SourceItemSpecs)[] dependees)
+        {
+            writer.WriteOptionalString(fusionName);
+            writer.WriteOptionalString(fullPath);
+            writer.Write(isPrimary);
+            writer.Write(isResolved);
+            writer.WriteOptionalString(null); // UnresolvedPrimaryItemSpec
+
+            Serialization.Write7BitEncodedInt(writer, 0); // PrimarySourceItemSpecs.Count
+
+            Serialization.Write7BitEncodedInt(writer, dependees.Length);
+            foreach (var (dependeeFullPath, sourceItemSpecs) in dependees)
+            {
+                writer.WriteOptionalString(dependeeFullPath);
+                Serialization.Write7BitEncodedInt(writer, sourceItemSpecs.Length);
+                foreach (var itemSpec in sourceItemSpecs)
+                {
+                    writer.WriteOptionalString(itemSpec);
+                }
+            }
+        }
+
+        [Fact]
+        public void AssemblyConflictDependencyDetails_Deserializes()
+        {
+            var memoryStream = new MemoryStream();
+            var binaryWriter = new BinaryWriter(memoryStream);
+
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)BinaryLogRecordKind.AssemblyConflictDependencyDetails);
+
+            Serialization.Write7BitEncodedInt(binaryWriter, 0 /* BuildEventArgsFieldFlags.None */);
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)MessageImportance.Low);
+
+            WriteConflictReferenceDetails(binaryWriter, "MyAssembly, Version=2.0.0.0", @"C:\refs\v2\MyAssembly.dll", isPrimary: true, isResolved: true,
+                (@"C:\proj\A.csproj", new[] { "MyAssembly" }));
+            WriteConflictReferenceDetails(binaryWriter, "MyAssembly, Version=1.0.0.0", @"C:\refs\v1\MyAssembly.dll", isPrimary: false, isResolved: true,
+                (@"C:\proj\B.csproj", new[] { "SomeLib" }));
+
+            memoryStream.Position = 0;
+            var binaryReader = new BinaryReader(memoryStream);
+            using var reader = new Logging.StructuredLogger.BuildEventArgsReader(binaryReader, fileFormatVersion: 9);
+
+            var result = reader.Read();
+
+            reader.LastRecordKind.Should().Be(BinaryLogRecordKind.AssemblyConflictDependencyDetails);
+            var details = result.Should().BeOfType<AssemblyConflictDependencyDetailsMessageEventArgs>().Subject;
+            details.Victor.FusionName.Should().Be("MyAssembly, Version=2.0.0.0");
+            details.Victor.IsPrimary.Should().BeTrue();
+            details.Victor.Dependees.Should().ContainSingle().Which.DependeeFullPath.Should().Be(@"C:\proj\A.csproj");
+            details.Victim.FusionName.Should().Be("MyAssembly, Version=1.0.0.0");
+            details.Victim.Dependees.Should().ContainSingle().Which.SourceItemSpecs.Should().ContainSingle("SomeLib");
+        }
+
+        [Fact]
+        public void AssemblyConflictWarning_Deserializes()
+        {
+            var memoryStream = new MemoryStream();
+            var binaryWriter = new BinaryWriter(memoryStream);
+
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)BinaryLogRecordKind.AssemblyConflictWarning);
+
+            // ReadBuildEventArgsFields() always reads the flags header first, readImportance only
+            // affects whether Importance is read afterwards (it isn't here, since it's false).
+            // ReadDiagnosticFields(fields) below is unconditional regardless of flags or version.
+            Serialization.Write7BitEncodedInt(binaryWriter, 0 /* BuildEventArgsFieldFlags.None */);
+            binaryWriter.WriteOptionalString(null); // Subcategory
+            binaryWriter.WriteOptionalString("MSB3277");
+            binaryWriter.WriteOptionalString(null); // File
+            binaryWriter.WriteOptionalString(@"C:\proj\A.csproj");
+            Serialization.Write7BitEncodedInt(binaryWriter, 0); // LineNumber
+            Serialization.Write7BitEncodedInt(binaryWriter, 0); // ColumnNumber
+            Serialization.Write7BitEncodedInt(binaryWriter, 0); // EndLineNumber
+            Serialization.Write7BitEncodedInt(binaryWriter, 0); // EndColumnNumber
+
+            binaryWriter.WriteOptionalString("MyAssembly");
+            Serialization.Write7BitEncodedInt(binaryWriter, (int)AssemblyConflictLossReason.HadLowerVersion);
+            WriteConflictReferenceDetails(binaryWriter, "MyAssembly, Version=2.0.0.0", @"C:\refs\v2\MyAssembly.dll", isPrimary: true, isResolved: true,
+                (@"C:\proj\A.csproj", new[] { "MyAssembly" }));
+            WriteConflictReferenceDetails(binaryWriter, "MyAssembly, Version=1.0.0.0", @"C:\refs\v1\MyAssembly.dll", isPrimary: false, isResolved: true,
+                (@"C:\proj\B.csproj", new[] { "SomeLib" }));
+
+            memoryStream.Position = 0;
+            var binaryReader = new BinaryReader(memoryStream);
+            using var reader = new Logging.StructuredLogger.BuildEventArgsReader(binaryReader, fileFormatVersion: 9);
+
+            var result = reader.Read();
+
+            reader.LastRecordKind.Should().Be(BinaryLogRecordKind.AssemblyConflictWarning);
+            var warning = result.Should().BeOfType<AssemblyConflictWarningEventArgs>().Subject;
+            warning.Code.Should().Be("MSB3277");
+            warning.ProjectFile.Should().Be(@"C:\proj\A.csproj");
+            warning.SimpleAssemblyName.Should().Be("MyAssembly");
+            warning.LossReason.Should().Be(AssemblyConflictLossReason.HadLowerVersion);
+            warning.Victor.FusionName.Should().Be("MyAssembly, Version=2.0.0.0");
+            warning.Victim.FusionName.Should().Be("MyAssembly, Version=1.0.0.0");
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(8)]
+        [InlineData(65)]
+        [InlineData(255)]
+        public void BuildSubmissionStarted_RoundTripsFlags(int flags)
+        {
+            var original = new global::StructuredLogger.BinaryLogger.BuildSubmissionStartedEventArgs
+            {
+                GlobalProperties = new Dictionary<string, string> { ["Configuration"] = "Debug" },
+                EntryProjectsFullPath = new[] { @"C:\proj\A.csproj" },
+                TargetNames = new[] { "Build" },
+                Flags = (global::StructuredLogger.BinaryLogger.BuildRequestDataFlags)flags,
+                SubmissionId = 42
+            };
+
+            var result = RoundTrip<global::StructuredLogger.BinaryLogger.BuildSubmissionStartedEventArgs>(original);
+
+            Assert.Equal(original.Flags, result.Flags);
+            Assert.Equal(original.SubmissionId, result.SubmissionId);
+            Assert.Equal(original.GlobalProperties, result.GlobalProperties);
+            Assert.Equal(original.EntryProjectsFullPath, result.EntryProjectsFullPath);
+            Assert.Equal(original.TargetNames, result.TargetNames);
+        }
+
+        // Takes object on purpose: Microsoft.Build.Framework is resolved through MSBuildLocator at run
+        // time and is not in the test output folder, and xUnit's discovery reflects over every method
+        // signature in this class, so a Framework type in a signature makes it skip the whole assembly.
+        private static T RoundTrip<T>(object args) where T : class
+        {
+            var memoryStream = new MemoryStream();
+            var binaryWriter = new BinaryWriter(memoryStream);
+            var writer = new BuildEventArgsWriter(binaryWriter);
+            writer.Write((BuildEventArgs)args);
+
+            long length = memoryStream.Length;
+            memoryStream.Position = 0;
+            var binaryReader = new BinaryReader(memoryStream);
+            using var reader = new Logging.StructuredLogger.BuildEventArgsReader(binaryReader, BinaryLogger.FileFormatVersion);
+
+            var result = reader.Read().Should().BeOfType<T>().Subject;
+            memoryStream.Position.Should().Be(length, "the reader must consume the whole record");
+            return result;
+        }
+
+        private static AssemblyConflictReferenceDetails CreateConflictReferenceDetails(string version, bool isPrimary, bool isResolved) =>
+            new(
+                $"MyAssembly, Version={version}, Culture=neutral, PublicKeyToken=0123456789abcdef",
+                isResolved ? $@"C:\refs\v{version}\MyAssembly.dll" : null,
+                isPrimary,
+                isResolved,
+                isResolved ? null : "MyAssembly",
+                isPrimary && isResolved ? new[] { "MyAssembly", "MyAssembly.Alias" } : Array.Empty<string>(),
+                new[]
+                {
+                    new AssemblyConflictDependee(@"C:\proj\A.dll", new[] { "A" }),
+                    new AssemblyConflictDependee(@"C:\proj\B.dll", new[] { "B", "B.Other" }),
+                });
+
+        [Fact]
+        public void AssemblyResolutionSearchTrace_RoundTrips()
+        {
+            var attempts = new[]
+            {
+                new AssemblyResolutionSearchAttempt(@"C:\libs\MyAssembly.dll", @"C:\libs", null, null, AssemblyResolutionSearchResult.FileNotFound, null, false),
+                new AssemblyResolutionSearchAttempt(@"C:\libs\MyAssembly.exe", @"C:\libs", null, null, AssemblyResolutionSearchResult.NotAFileNameOnDisk, null, false),
+                new AssemblyResolutionSearchAttempt(@"C:\other\MyAssembly.dll", @"C:\other", "Parent, Version=1.0.0.0", "MyAssembly, Version=2.0.0.0", AssemblyResolutionSearchResult.FusionNamesDidNotMatch, null, false),
+                new AssemblyResolutionSearchAttempt(@"C:\arch\MyAssembly.dll", @"C:\arch", "Parent, Version=1.0.0.0", null, AssemblyResolutionSearchResult.ProcessorArchitectureDoesNotMatch, "X86", false),
+                new AssemblyResolutionSearchAttempt(@"C:\afx\MyAssembly.dll", "{AssemblyFoldersEx}", null, null, AssemblyResolutionSearchResult.FileNotFound, null, true),
+            };
+
+            var original = new AssemblyResolutionSearchTraceEventArgs(
+                "MyAssembly, Version=1.0.0.0",
+                "MSIL",
+                attempts,
+                "ResolveAssemblyReference",
+                MessageImportance.Normal,
+                new DateTime(2026, 10, 27, 12, 0, 0, DateTimeKind.Utc))
+            {
+                BuildEventContext = new BuildEventContext(1, 2, 3, 4, 5, 6, 7),
+                ProjectFile = @"C:\proj\A.csproj",
+            };
+
+            var result = RoundTrip<AssemblyResolutionSearchTraceEventArgs>(original);
+
+            result.RequestedAssemblyName.Should().Be(original.RequestedAssemblyName);
+            result.TargetProcessorArchitecture.Should().Be(original.TargetProcessorArchitecture);
+            result.SearchAttempts.Should().BeEquivalentTo(original.SearchAttempts, options => options.WithStrictOrdering());
+            result.Importance.Should().Be(original.Importance);
+            result.Timestamp.Should().Be(original.Timestamp);
+            result.BuildEventContext.Should().Be(original.BuildEventContext);
+            result.ProjectFile.Should().Be(original.ProjectFile);
+            result.SenderName.Should().Be(original.SenderName);
+        }
+
+        [Fact]
+        public void AssemblyConflictDependencyDetails_RoundTrips()
+        {
+            var original = new AssemblyConflictDependencyDetailsMessageEventArgs(
+                CreateConflictReferenceDetails("2.0.0.0", isPrimary: true, isResolved: true),
+                CreateConflictReferenceDetails("1.0.0.0", isPrimary: false, isResolved: true),
+                "ResolveAssemblyReference",
+                MessageImportance.Low,
+                new DateTime(2026, 10, 27, 12, 0, 0, DateTimeKind.Utc))
+            {
+                BuildEventContext = new BuildEventContext(1, 2, 3, 4, 5, 6, 7),
+                ProjectFile = @"C:\proj\A.csproj",
+            };
+
+            var result = RoundTrip<AssemblyConflictDependencyDetailsMessageEventArgs>(original);
+
+            result.Victor.Should().BeEquivalentTo(original.Victor, options => options.WithStrictOrdering());
+            result.Victim.Should().BeEquivalentTo(original.Victim, options => options.WithStrictOrdering());
+            result.Importance.Should().Be(original.Importance);
+            result.Timestamp.Should().Be(original.Timestamp);
+            result.BuildEventContext.Should().Be(original.BuildEventContext);
+            result.ProjectFile.Should().Be(original.ProjectFile);
+        }
+
+        [Fact]
+        public void AssemblyConflictWarning_RoundTrips()
+        {
+            var original = new AssemblyConflictWarningEventArgs(
+                "MyAssembly",
+                AssemblyConflictLossReason.HadLowerVersion,
+                CreateConflictReferenceDetails("2.0.0.0", isPrimary: false, isResolved: true),
+                CreateConflictReferenceDetails("1.0.0.0", isPrimary: true, isResolved: false),
+                "MSB3277",
+                @"C:\proj\A.csproj",
+                12,
+                34,
+                "MSBuild.ResolveAssemblyReference.FoundConflicts",
+                "ResolveAssemblyReference",
+                new DateTime(2026, 10, 27, 12, 0, 0, DateTimeKind.Utc))
+            {
+                BuildEventContext = new BuildEventContext(1, 2, 3, 4, 5, 6, 7),
+                ProjectFile = @"C:\proj\A.csproj",
+            };
+
+            var result = RoundTrip<AssemblyConflictWarningEventArgs>(original);
+
+            result.SimpleAssemblyName.Should().Be(original.SimpleAssemblyName);
+            result.LossReason.Should().Be(original.LossReason);
+            result.Victor.Should().BeEquivalentTo(original.Victor, options => options.WithStrictOrdering());
+            result.Victim.Should().BeEquivalentTo(original.Victim, options => options.WithStrictOrdering());
+            result.Code.Should().Be(original.Code);
+            result.File.Should().Be(original.File);
+            result.LineNumber.Should().Be(original.LineNumber);
+            result.ColumnNumber.Should().Be(original.ColumnNumber);
+            result.HelpKeyword.Should().Be(original.HelpKeyword);
+            result.Timestamp.Should().Be(original.Timestamp);
+            result.BuildEventContext.Should().Be(original.BuildEventContext);
+            result.ProjectFile.Should().Be(original.ProjectFile);
+            result.Message.Should().Be(original.Message);
+        }
+
+        [Fact]
+        public void MSBuildServerLifecycle_RoundTrips()
+        {
+            var original = new MSBuildServerLifecycleEventArgs(
+                MSBuildServerLifecycleKind.NotUsed,
+                4242,
+                "The server was not used because the build was not started by dotnet CLI.",
+                "NotDotnetCli",
+                "MSBuild server not used.",
+                MessageImportance.Low,
+                shortLived: true)
+            {
+                BuildEventContext = new BuildEventContext(1, 2, 3, 4, 5, 6, 7),
+            };
+
+            var result = RoundTrip<MSBuildServerLifecycleEventArgs>(original);
+
+            result.Kind.Should().Be(original.Kind);
+            result.ProcessId.Should().Be(original.ProcessId);
+            result.Reason.Should().Be(original.Reason);
+            result.ReasonCode.Should().Be(original.ReasonCode);
+            result.ShortLived.Should().Be(original.ShortLived);
+            result.Message.Should().Be(original.Message);
+            result.Importance.Should().Be(original.Importance);
+            result.BuildEventContext.Should().Be(original.BuildEventContext);
+        }
+
+        [Fact]
+        public void LoggersRegistered_RoundTrips()
+        {
+            var loggers = new[]
+            {
+                new RegisteredLoggerInfo("BinaryLogger", new[] { @"C:\logs\build.binlog" }, LoggerVerbosity.Diagnostic, @"LogFile=C:\logs\build.binlog"),
+                new RegisteredLoggerInfo("ConsoleLogger", Array.Empty<string>(), null, null),
+                new RegisteredLoggerInfo("FileLogger", new[] { @"C:\logs\a.log", @"C:\logs\b.log" }, LoggerVerbosity.Minimal, null),
+            };
+
+            var original = new LoggersRegisteredEventArgs(
+                loggers,
+                @"BinaryLogger wrote to: C:\logs\build.binlog; FileLogger wrote to: C:\logs\a.log, C:\logs\b.log",
+                helpKeyword: null,
+                senderName: null,
+                new DateTime(2026, 10, 27, 12, 0, 0, DateTimeKind.Utc))
+            {
+                BuildEventContext = BuildEventContext.Invalid,
+            };
+
+            var result = RoundTrip<LoggersRegisteredEventArgs>(original);
+
+            result.Loggers.Should().BeEquivalentTo(original.Loggers, options => options.WithStrictOrdering());
+            result.Message.Should().Be(original.Message);
+            result.Timestamp.Should().Be(original.Timestamp);
+            result.BuildEventContext.Should().Be(original.BuildEventContext);
+        }
+
+        // ---------------------------------------------------------------------------------------
+        // Truncated / interrupted binlog recovery.
+        //
+        // A build that is hard-killed (test-run timeout killer, taskkill /F, CI job cancel, OOM,
+        // crash) never runs BinaryLogger.Shutdown(), so its .binlog is missing the trailing
+        // EndOfFile marker (and the gzip footer). The reader must recover every complete record
+        // written before the cut, stop cleanly instead of throwing, and flag the log as truncated
+        // so the viewer/CLI can tell the user the log was "recovered" and is "partial".
+        // ---------------------------------------------------------------------------------------
+
+        [Fact]
+        public void InterruptedLog_ReadStopsCleanlyAndFlagsTruncation()
+        {
+            // No EndOfFile marker => the producing build was interrupted before it finalized the log.
+            byte[] records = WriteEventRecords(count: 5, withEndOfFileMarker: false);
+
+            var (recovered, truncated, thrown) = ReadAllEvents(records);
+
+            thrown.Should().BeNull("a truncated log must stop cleanly, not throw");
+            recovered.Should().Be(5, "every complete record written before the cut is still recoverable");
+            truncated.Should().BeTrue("a stream that ends without an EndOfFile marker is a truncated log");
+        }
+
+        [Fact]
+        public void FinalizedLog_ReadDoesNotFlagTruncation()
+        {
+            // A cleanly shut-down build terminates the record stream with an EndOfFile marker.
+            byte[] records = WriteEventRecords(count: 5, withEndOfFileMarker: true);
+
+            var (recovered, truncated, thrown) = ReadAllEvents(records);
+
+            thrown.Should().BeNull();
+            recovered.Should().Be(5);
+            truncated.Should().BeFalse("an EndOfFile marker means the log was finalized - not truncated");
+        }
+
+        [Theory]
+        [InlineData(0.90)]
+        [InlineData(0.60)]
+        [InlineData(0.35)]
+        [InlineData(0.15)]
+        public void TruncatedLog_ReadRecoversPrefixWithoutThrowing(double keptFraction)
+        {
+            // Cut the stream at an arbitrary offset to hit both record-boundary and mid-record
+            // truncation. Whatever the cut, reading must never throw and must flag truncation.
+            byte[] full = WriteEventRecords(count: 8, withEndOfFileMarker: true);
+            int keep = Math.Max(1, (int)(full.Length * keptFraction));
+            byte[] truncatedRecords = full.Take(keep).ToArray();
+
+            var (recovered, truncated, thrown) = ReadAllEvents(truncatedRecords);
+
+            thrown.Should().BeNull("mid-stream truncation must be handled without crashing");
+            truncated.Should().BeTrue("a cut stream loses its EndOfFile marker");
+            recovered.Should().BeInRange(0, 8);
+        }
+
+        [Fact]
+        public void ReadRaw_TruncatedLog_ReturnsSyntheticEndOfFileWithoutThrowing()
+        {
+            // The raw record path backs BinlogTool `dumprecords` / ChunkBinlog, which used to crash
+            // (0xE0434352) on a truncated log. It must now terminate at a synthetic EndOfFile.
+            byte[] full = WriteEventRecords(count: 6, withEndOfFileMarker: false);
+            byte[] truncatedRecords = full.Take(full.Length / 2).ToArray();
+
+            var memoryStream = new MemoryStream(truncatedRecords);
+            var binaryReader = new BinaryReader(memoryStream);
+            using var reader = new Logging.StructuredLogger.BuildEventArgsReader(binaryReader, BinaryLogger.FileFormatVersion);
+
+            Exception thrown = null;
+            bool reachedEndOfFile = false;
+            try
+            {
+                for (int guard = 0; guard < 10_000; guard++)
+                {
+                    var raw = reader.ReadRaw();
+                    if (raw.RecordKind == BinaryLogRecordKind.EndOfFile)
+                    {
+                        reachedEndOfFile = true;
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                thrown = ex;
+            }
+
+            thrown.Should().BeNull("the raw reader must stop cleanly on a truncated log instead of crashing");
+            reachedEndOfFile.Should().BeTrue("raw reading terminates at a synthetic EndOfFile");
+            reader.ReachedEndOfStreamPrematurely.Should().BeTrue();
+        }
+
+        [Fact]
+        public void Replay_InterruptedLog_SetsHasEncounteredTruncation()
+        {
+            // End-to-end through the real seam: gzip + file header + BinLogReader.Replay.
+            using var stream = CreateBinlogStream(withEndOfFileMarker: false);
+
+            var reader = new BinLogReader();
+            reader.Replay(stream);
+
+            reader.HasEncounteredTruncation.Should().BeTrue();
+        }
+
+        [Fact]
+        public void Replay_FinalizedLog_DoesNotSetTruncation()
+        {
+            using var stream = CreateBinlogStream(withEndOfFileMarker: true);
+
+            var reader = new BinLogReader();
+            reader.Replay(stream);
+
+            reader.HasEncounteredTruncation.Should().BeFalse();
+        }
+
+        [Fact]
+        public void ReadBuild_InterruptedLog_SurfacesRecoveredPartialError()
+        {
+            // The user-facing behavior: a truncated binlog opens as a build carrying exactly one
+            // clear "recovered a partial binlog" error (message text mirrors BinaryLog.cs).
+            using var stream = CreateBinlogStream(withEndOfFileMarker: false);
+
+            var build = BinaryLog.ReadBuild(stream);
+
+            build.Should().NotBeNull();
+            var truncationErrors = build.FindChildrenRecursive<Microsoft.Build.Logging.StructuredLogger.Error>(
+                e => e.Text != null && e.Text.StartsWith("Recovered a partial binlog"));
+            truncationErrors.Should().ContainSingle("a truncated binlog is surfaced as a single 'recovered a partial binlog' error");
+        }
+
+        [Fact]
+        public void ReadBuild_FinalizedLog_HasNoTruncationError()
+        {
+            using var stream = CreateBinlogStream(withEndOfFileMarker: true);
+
+            var build = BinaryLog.ReadBuild(stream);
+
+            build.Should().NotBeNull();
+            var truncationErrors = build.FindChildrenRecursive<Microsoft.Build.Logging.StructuredLogger.Error>(
+                e => e.Text != null && e.Text.StartsWith("Recovered a partial binlog"));
+            truncationErrors.Should().BeEmpty("a finalized binlog must not report truncation");
+        }
+
+        // Writes `count` well-formed build event records as a raw record stream (no file header, no
+        // gzip), mirroring the ForwardCompatibleRead_* tests. Optionally terminates with an EndOfFile
+        // marker to represent a cleanly finalized log.
+        private static byte[] WriteEventRecords(int count, bool withEndOfFileMarker)
+        {
+            var memoryStream = new MemoryStream();
+            var binaryWriter = new BinaryWriter(memoryStream);
+            var writer = new BuildEventArgsWriter(binaryWriter);
+
+            for (int i = 0; i < count; i++)
+            {
+                writer.Write(CreateEvent(i));
+            }
+
+            binaryWriter.Flush();
+
+            if (withEndOfFileMarker)
+            {
+                // The EndOfFile terminator is written straight to the underlying stream (as
+                // BinaryLogger.Shutdown does with stream.WriteByte), not through the record-framing
+                // writer, which buffers into a discarded per-record stream.
+                memoryStream.WriteByte((byte)BinaryLogRecordKind.EndOfFile);
+            }
+
+            return memoryStream.ToArray();
+        }
+
+        // Builds a complete gzip-compressed binlog stream (file header + records) the way
+        // BinaryLogger writes one, optionally without the trailing EndOfFile marker to simulate a
+        // hard-killed build. The gzip itself is valid; only the record stream inside is unterminated.
+        private static Stream CreateBinlogStream(bool withEndOfFileMarker)
+        {
+            var decompressed = new MemoryStream();
+            var binaryWriter = new BinaryWriter(decompressed);
+
+            // File header: fileFormatVersion + minimumReaderVersion, both raw Int32 (v18+).
+            binaryWriter.Write(BinaryLogger.FileFormatVersion);
+            binaryWriter.Write(BinaryLogger.FileFormatVersion);
+
+            var writer = new BuildEventArgsWriter(binaryWriter);
+            writer.Write(new BuildStartedEventArgs("Build started", helpKeyword: null));
+            for (int i = 0; i < 4; i++)
+            {
+                writer.Write(CreateEvent(i));
+            }
+
+            binaryWriter.Flush();
+
+            if (withEndOfFileMarker)
+            {
+                // Terminator written directly to the stream, matching BinaryLogger.Shutdown.
+                decompressed.WriteByte((byte)BinaryLogRecordKind.EndOfFile);
+            }
+
+            decompressed.Position = 0;
+
+            var compressed = new MemoryStream();
+            using (var gzip = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            {
+                decompressed.CopyTo(gzip);
+            }
+
+            compressed.Position = 0;
+            return compressed;
+        }
+
+        private static Stream CreateFilteredReplayStream()
+        {
+            var selectedContext = new BuildEventContext(1, 1, 1, 1, 101, 11, 111);
+            var excludedContext = new BuildEventContext(1, 1, 2, 2, 202, 22, 222);
+            var skippedContext = new BuildEventContext(1, 1, 3, 3, 303, 33, 333);
+
+            var selectedMessage = new BuildMessageEventArgs(
+                "selected message", "Help", "Sender", MessageImportance.Normal)
+            {
+                BuildEventContext = selectedContext,
+            };
+
+            var excludedWarning = new BuildWarningEventArgs(
+                "Subcategory", "WARN", "File.cs", 1, 2, 3, 4,
+                "excluded warning", "Help", "Sender")
+            {
+                BuildEventContext = excludedContext,
+            };
+
+            var targetSkipped = new TargetSkippedEventArgs("target skipped")
+            {
+                BuildEventContext = skippedContext,
+                OriginalBuildEventContext = selectedContext,
+                TargetName = "SkippedTarget",
+                TargetFile = "Targets.targets",
+                ProjectFile = "Project.csproj",
+                BuildReason = TargetBuiltReason.DependsOn,
+                SkipReason = TargetSkipReason.PreviouslyBuiltSuccessfully,
+                OriginallySucceeded = true,
+            };
+
+            var decompressed = new MemoryStream();
+            var binaryWriter = new BinaryWriter(decompressed);
+            binaryWriter.Write(BinaryLogger.FileFormatVersion);
+            binaryWriter.Write(BinaryLogger.FileFormatVersion);
+
+            var writer = new BuildEventArgsWriter(binaryWriter);
+            writer.Write(new BuildStartedEventArgs("Build started", helpKeyword: null));
+            writer.Write(selectedMessage);
+            writer.Write(excludedWarning);
+            writer.Write(targetSkipped);
+            writer.Write(new BuildFinishedEventArgs("Build finished", helpKeyword: null, succeeded: true));
+            binaryWriter.Flush();
+            decompressed.WriteByte((byte)BinaryLogRecordKind.EndOfFile);
+            decompressed.Position = 0;
+
+            var compressed = new MemoryStream();
+            using (var gzip = new System.IO.Compression.GZipStream(
+                compressed,
+                System.IO.Compression.CompressionLevel.Optimal,
+                leaveOpen: true))
+            {
+                decompressed.CopyTo(gzip);
+            }
+
+            compressed.Position = 0;
+            return compressed;
+        }
+
+        private static Stream CreateCulturePreambleStream(
+            int fileFormatVersion = BinaryLogger.FileFormatVersion)
+        {
+            var framedRecords = new MemoryStream();
+            var framedWriter = new BinaryWriter(framedRecords);
+            var writer = new BuildEventArgsWriter(framedWriter);
+            writer.Write(new BuildMessageEventArgs(
+                "CurrentUICulture=en-US",
+                helpKeyword: null,
+                senderName: "BinaryLogger",
+                importance: MessageImportance.Low));
+            writer.Write(new BuildMessageEventArgs(
+                "filtered message",
+                helpKeyword: null,
+                senderName: "Sender",
+                importance: MessageImportance.Normal));
+            framedWriter.Flush();
+            framedRecords.WriteByte((byte)BinaryLogRecordKind.EndOfFile);
+            framedRecords.Position = 0;
+
+            var decompressed = new MemoryStream();
+            var binaryWriter = new BinaryWriter(decompressed);
+            binaryWriter.Write(fileFormatVersion);
+            if (fileFormatVersion >= BinaryLogger.ForwardCompatibilityMinimalVersion)
+            {
+                binaryWriter.Write(fileFormatVersion);
+                framedRecords.CopyTo(decompressed);
+            }
+            else
+            {
+                CopyRecordsWithoutLengths(framedRecords, binaryWriter);
+            }
+
+            binaryWriter.Flush();
+            decompressed.Position = 0;
+
+            var compressed = new MemoryStream();
+            using (var gzip = new System.IO.Compression.GZipStream(
+                compressed,
+                System.IO.Compression.CompressionLevel.Optimal,
+                leaveOpen: true))
+            {
+                decompressed.CopyTo(gzip);
+            }
+
+            compressed.Position = 0;
+            return compressed;
+        }
+
+        private static void CopyRecordsWithoutLengths(
+            Stream framedRecords,
+            BinaryWriter legacyWriter)
+        {
+            using var framedReader = new BinaryReader(framedRecords);
+
+            while (true)
+            {
+                int recordKindValue = Serialization.Read7BitEncodedInt(framedReader);
+                var recordKind = (BinaryLogRecordKind)recordKindValue;
+                Serialization.Write7BitEncodedInt(legacyWriter, recordKindValue);
+
+                if (recordKind == BinaryLogRecordKind.EndOfFile)
+                {
+                    return;
+                }
+
+                if (recordKind == BinaryLogRecordKind.String)
+                {
+                    legacyWriter.Write(framedReader.ReadString());
+                    continue;
+                }
+
+                recordKind.Should().Be(
+                    BinaryLogRecordKind.Message,
+                    "the legacy culture test stream contains only strings and messages");
+
+                int recordLength = Serialization.Read7BitEncodedInt(framedReader);
+                byte[] record = framedReader.ReadBytes(recordLength);
+                if (record.Length != recordLength)
+                {
+                    throw new EndOfStreamException();
+                }
+
+                legacyWriter.Write(record);
+            }
+        }
+
+        private static BuildEventArgs CreateEvent(int i) => (i % 3) switch
+        {
+            0 => new BuildMessageEventArgs($"message {i} with a reasonably long payload so records span several bytes", "Help", "Sender", MessageImportance.Normal),
+            1 => new BuildErrorEventArgs("Subcategory", $"CODE{i}", "File.cs", i + 1, i + 2, i + 3, i + 4, $"error message {i}", "Help", "Sender"),
+            _ => new BuildWarningEventArgs("Subcategory", $"WARN{i}", "File.cs", i + 1, i + 2, i + 3, i + 4, $"warning message {i}", "Help", "Sender"),
+        };
+
+        private static (int recovered, bool truncated, Exception thrown) ReadAllEvents(byte[] recordBytes)
+        {
+            var memoryStream = new MemoryStream(recordBytes);
+            var binaryReader = new BinaryReader(memoryStream);
+            using var reader = new Logging.StructuredLogger.BuildEventArgsReader(binaryReader, BinaryLogger.FileFormatVersion);
+
+            int recovered = 0;
+            Exception thrown = null;
+            try
+            {
+                while (reader.Read() != null)
+                {
+                    recovered++;
+                }
+            }
+            catch (Exception ex)
+            {
+                thrown = ex;
+            }
+
+            return (recovered, reader.ReachedEndOfStreamPrematurely, thrown);
         }
     }
 }
