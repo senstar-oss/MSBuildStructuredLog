@@ -60,6 +60,7 @@
   <SolidColorBrush x:Key="AddItemStroke" Color="Teal" />
   <SolidColorBrush x:Key="MetadataStroke" Color="Teal" />
   <SolidColorBrush x:Key="MessageStroke" Color="LightGray" />
+  <SolidColorBrush x:Key="MSBuildServerStroke" Color="CornflowerBlue" />
   <SolidColorBrush x:Key="ImportStroke" Color="Sienna" />
   <SolidColorBrush x:Key="NoImportStroke" Color="Red" />
   <SolidColorBrush x:Key="NoImportFill" Color="BlanchedAlmond" />
@@ -118,6 +119,11 @@
   <LinearGradientBrush x:Key="MessageBrush" StartPoint="0,0" EndPoint="1,1">
     <GradientStop Color="White" Offset="0" />
     <GradientStop Color="LightGray" Offset="1" />
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="MSBuildServerBrush" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="AliceBlue" Offset="0" />
+    <GradientStop Color="CornflowerBlue" Offset="1" />
   </LinearGradientBrush>
 
   <LinearGradientBrush x:Key="ErrorBrush" StartPoint="0,0" EndPoint="1,1">
@@ -648,6 +654,19 @@
     </DataTemplate.Triggers>
   </HierarchicalDataTemplate>
 
+  <HierarchicalDataTemplate DataType="{x:Type l:MSBuildServerNode}"
+                            ItemsSource="{Binding Children}">
+    <StackPanel Orientation="Horizontal">
+      <Rectangle x:Name="icon" Style="{StaticResource NodeIcon}" Stroke="{DynamicResource MSBuildServerStroke}" Fill="{DynamicResource MSBuildServerBrush}" />
+      <TextBlock x:Name="messageText" Text="{Binding ShortenedText}" />
+    </StackPanel>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding IsLowRelevance}" Value="True">
+        <Setter TargetName="messageText" Property="Opacity" Value="0.25" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </HierarchicalDataTemplate>
+
   <HierarchicalDataTemplate DataType="{x:Type l:TimedMessage}"
                             ItemsSource="{Binding Children}">
     <StackPanel Orientation="Horizontal">
@@ -774,7 +793,7 @@
     </DataTemplate.Triggers>
   </DataTemplate>
 
-  <HierarchicalDataTemplate DataType="{x:Type core:SourceFileLineWithHighlights}" ItemsSource="{Binding Children}">
+  <HierarchicalDataTemplate DataType="{x:Type l:SourceFileLineWithHighlights}" ItemsSource="{Binding Children}">
     <StackPanel x:Name="rootPanel" Orientation="Horizontal" ToolTip="{Binding ToolTip}">
       <TextBlock x:Name="lineNumber"
                  Text="{Binding LineNumber}"

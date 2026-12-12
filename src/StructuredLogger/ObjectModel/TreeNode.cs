@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Microsoft.Build.Logging.StructuredLogger
 {
-    public abstract class TreeNode : BaseNode
+    public abstract class TreeNode : BaseNode, IExpandable
     {
         public bool IsVisible
         {
@@ -509,6 +509,10 @@ namespace Microsoft.Build.Logging.StructuredLogger
                 {
                     last = treeNode.FindLastInSubtreeIncludingSelf<T>(predicate);
                 }
+                else if (predicate != null && !predicate(current))
+                {
+                    last = default;
+                }
 
                 if (last != null)
                 {
@@ -551,6 +555,10 @@ namespace Microsoft.Build.Logging.StructuredLogger
                 if (treeNode != null)
                 {
                     first = treeNode.FindFirstInSubtreeIncludingSelf(predicate);
+                }
+                else if (predicate != null && !predicate(current))
+                {
+                    first = default;
                 }
 
                 if (first != null)

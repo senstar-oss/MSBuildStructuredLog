@@ -102,13 +102,27 @@ namespace Microsoft.Build.Logging.StructuredLogger
 
         private void OnMessageRead(BuildMessageEventArgs args)
         {
+            // Check sawCulture before reading args.Message. BuildMessageEventArgs.Message is
+            // lazily formatted, so touching it runs string.Format over the event's arguments and
+            // allocates a string. The culture marker is emitted at the very start of the log, so
+            // for virtually every message record that work is immediately thrown away.
             if (sawCulture)
             {
                 return;
             }
 
-            if (args.SenderName == "BinaryLogger" &&
-                args.Message is string message &&
+            ProcessCultureMessage(args.SenderName, args.Message);
+        }
+
+        private bool ProcessCultureMessage(string senderName, string message)
+        {
+            if (sawCulture)
+            {
+                return false;
+            }
+
+            if (senderName == "BinaryLogger" &&
+                message is string &&
                 message.StartsWith("CurrentUICulture", StringComparison.Ordinal))
             {
                 sawCulture = true;
@@ -118,7 +132,11 @@ namespace Microsoft.Build.Logging.StructuredLogger
                 {
                     Strings.Initialize(culture);
                 }
+
+                return true;
             }
+
+            return false;
         }
 
         private string GetTargetStartedMessage(string projectFile, string targetFile, string parentTarget, string targetName)

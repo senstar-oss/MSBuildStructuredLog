@@ -78,9 +78,9 @@ public class BinlogSessionManager
             try
             {
                 var sourceFileResolver = build.SourceFiles != null
-                    ? new StructuredLogViewer.SourceFileResolver(build.SourceFiles)
-                    : new StructuredLogViewer.SourceFileResolver(path);
-                var preprocessedFileManager = new StructuredLogViewer.PreprocessedFileManager(build, sourceFileResolver);
+                    ? new SourceFileResolver(build.SourceFiles)
+                    : new SourceFileResolver(path);
+                var preprocessedFileManager = new PreprocessedFileManager(build, sourceFileResolver);
                 build.TextProvider = evaluation => preprocessedFileManager.GetPreprocessedText(evaluation);
             }
             catch

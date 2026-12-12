@@ -374,12 +374,38 @@ namespace StructuredLogViewer
             set => Set(ref useDarkTheme, value);
         }
 
+        private static bool vsCodeHintDismissed = false;
+        public static bool VSCodeHintDismissed
+        {
+            get => Get(ref vsCodeHintDismissed);
+
+            set => Set(ref vsCodeHintDismissed, value);
+        }
+
+        private static string? preferredVSCodeVariant;
+        public static string? PreferredVSCodeVariant
+        {
+            get => Get(ref preferredVSCodeVariant);
+
+            set => Set(ref preferredVSCodeVariant, value);
+        }
+
         private static string? windowPosition;
         public static string? WindowPosition
         {
             get => Get(ref windowPosition);
 
             set => Set(ref windowPosition, value);
+        }
+
+        // separate from WindowPosition so the WPF and Avalonia viewers don't
+        // overwrite each other's saved position (the formats are incompatible)
+        private static string? avaloniaWindowPosition;
+        public static string? AvaloniaWindowPosition
+        {
+            get => Get(ref avaloniaWindowPosition);
+
+            set => Set(ref avaloniaWindowPosition, value);
         }
 
         private static string? ignoreEmbeddedFiles;
@@ -403,7 +429,10 @@ namespace StructuredLogViewer
         const string MarkResultsInTreeSetting = "MarkResultsInTree=";
         const string ShowConfigurationAndPlatformSetting = "ShowConfigurationAndPlatform=";
         const string UseDarkThemeSetting = "UseDarkTheme=";
+        const string VSCodeHintDismissedSetting = "VSCodeHintDismissed=";
+        const string PreferredVSCodeVariantSetting = "PreferredVSCodeVariant=";
         const string WindowPositionSetting = "WindowPosition=";
+        const string AvaloniaWindowPositionSetting = "AvaloniaWindowPosition=";
         const string IgnoreEmbeddedFilesSetting = "IgnoreEmbeddedFiles=";
 
         private static void SaveSettings()
@@ -414,7 +443,10 @@ namespace StructuredLogViewer
             sb.AppendLine(MarkResultsInTreeSetting + markResultsInTree.ToString());
             sb.AppendLine(ShowConfigurationAndPlatformSetting + ShowConfigurationAndPlatform.ToString());
             sb.AppendLine(UseDarkThemeSetting + useDarkTheme.ToString());
+            sb.AppendLine(VSCodeHintDismissedSetting + vsCodeHintDismissed.ToString());
+            sb.AppendLine(PreferredVSCodeVariantSetting + preferredVSCodeVariant);
             sb.AppendLine(WindowPositionSetting + windowPosition);
+            sb.AppendLine(AvaloniaWindowPositionSetting + avaloniaWindowPosition);
             sb.AppendLine(IgnoreEmbeddedFilesSetting + IgnoreEmbeddedFiles);
 
             using (SingleGlobalInstance.Acquire(Path.GetFileName(settingsFilePath)))
@@ -442,7 +474,10 @@ namespace StructuredLogViewer
                     ProcessLine(MarkResultsInTreeSetting, line, ref markResultsInTree);
                     ProcessLine(ShowConfigurationAndPlatformSetting, line, ref ProjectOrEvaluationHelper.ShowConfigurationAndPlatform);
                     ProcessLine(UseDarkThemeSetting, line, ref useDarkTheme);
+                    ProcessLine(VSCodeHintDismissedSetting, line, ref vsCodeHintDismissed);
+                    ProcessString(PreferredVSCodeVariantSetting, line, ref preferredVSCodeVariant);
                     ProcessString(WindowPositionSetting, line, ref windowPosition);
+                    ProcessString(AvaloniaWindowPositionSetting, line, ref avaloniaWindowPosition);
                     ProcessString(IgnoreEmbeddedFilesSetting, line, ref ignoreEmbeddedFiles);
 
                     void ProcessString(string setting, string text, ref string? variable)
