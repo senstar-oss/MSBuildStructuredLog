@@ -7,7 +7,7 @@ namespace BinlogMcpServer.Tools.Capability;
 [McpServerToolType]
 public static class DiagnosticsCapabilityTool
 {
-    [McpServerTool, Description("""
+    [McpServerTool(ReadOnly = true, Idempotent = true), Description("""
         Returns build diagnostics (errors and/or warnings) from the binlog.
 
         Severity filter:

@@ -7,7 +7,7 @@ namespace BinlogMcpServer.Tools.Capability;
 [McpServerToolType]
 public static class EvaluationCapabilityTool
 {
-    [McpServerTool, Description("""
+    [McpServerTool(ReadOnly = true, Idempotent = true), Description("""
         Queries MSBuild project evaluation data: properties, items, imports, and reassignment history.
 
         Entity values and their parameters:

@@ -7,7 +7,7 @@ namespace BinlogMcpServer.Tools.Capability;
 [McpServerToolType]
 public static class StructureTool
 {
-    [McpServerTool, Description("""
+    [McpServerTool(ReadOnly = true, Idempotent = true), Description("""
         Navigates and lists structural elements of a build: projects, targets, tasks, tree nodes, and dependency graphs.
 
         Entity values and their required/optional parameters:

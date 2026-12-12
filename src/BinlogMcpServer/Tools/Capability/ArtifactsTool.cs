@@ -7,7 +7,7 @@ namespace BinlogMcpServer.Tools.Capability;
 [McpServerToolType]
 public static class ArtifactsTool
 {
-    [McpServerTool, Description("""
+    [McpServerTool(ReadOnly = true, Idempotent = true), Description("""
         Queries build artifacts and outputs embedded in the binlog.
 
         Entity values and their parameters:
