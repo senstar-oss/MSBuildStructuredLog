@@ -19,19 +19,28 @@ public static class PropertiesTool
         [Description("Maximum number of results to return (default: 300)")] int maxResults = 300,
         [Description("Number of results to skip for pagination (default: 0)")] int skip = 0)
     {
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath))
+        {
+            return JsonHelper.Serialize(new ErrorResult($"File not found: {fullPath}"));
+        }
+
         var propertyValues = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
-        var records = BinaryLog.ReadRecords(Path.GetFullPath(path));
-        foreach (var record in records)
+        using (var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
         {
-            var args = record.Args;
-            if (args is ProjectEvaluationFinishedEventArgs evaluationFinished)
+            var records = BinaryLog.ReadRecords(stream);
+            foreach (var record in records)
             {
-                VisitProperties(evaluationFinished.Properties, propertyValues);
-            }
-            else if (args is ProjectStartedEventArgs projectStarted)
-            {
-                VisitProperties(projectStarted.Properties, propertyValues);
+                var args = record.Args;
+                if (args is ProjectEvaluationFinishedEventArgs evaluationFinished)
+                {
+                    VisitProperties(evaluationFinished.Properties, propertyValues);
+                }
+                else if (args is ProjectStartedEventArgs projectStarted)
+                {
+                    VisitProperties(projectStarted.Properties, propertyValues);
+                }
             }
         }
 
