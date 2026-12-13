@@ -36,7 +36,10 @@ namespace Microsoft.Build.Logging.StructuredLogger
             reader.OnNameValueListRead += (list, recordLengthBytes) => stats.OnNameValueListRead(list, recordLengthBytes);
 
             var records = reader.ReadRecords(binlogFilePath);
-            stats.Process(records);
+            using (records as IDisposable)
+            {
+                stats.Process(records);
+            }
             return stats;
         }
 

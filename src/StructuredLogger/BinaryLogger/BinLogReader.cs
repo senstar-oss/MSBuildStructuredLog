@@ -295,9 +295,38 @@ namespace Microsoft.Build.Logging.StructuredLogger
                 }
             }
 
-            public IEnumerator<T> GetEnumerator() => enumerable.GetEnumerator();
+            public IEnumerator<T> GetEnumerator() => new DisposableEnumerator(enumerable.GetEnumerator(), this);
 
-            IEnumerator IEnumerable.GetEnumerator() => enumerable.GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            private sealed class DisposableEnumerator : IEnumerator<T>
+            {
+                private readonly IEnumerator<T> inner;
+                private readonly DisposableEnumerable<T> owner;
+
+                public DisposableEnumerator(IEnumerator<T> inner, DisposableEnumerable<T> owner)
+                {
+                    this.inner = inner;
+                    this.owner = owner;
+                }
+
+                public T Current => inner.Current;
+                object IEnumerator.Current => ((IEnumerator)inner).Current;
+                public bool MoveNext() => inner.MoveNext();
+                public void Reset() => inner.Reset();
+
+                public void Dispose()
+                {
+                    try
+                    {
+                        inner.Dispose();
+                    }
+                    finally
+                    {
+                        owner.Dispose();
+                    }
+                }
+            }
         }
 
         /// <summary>
